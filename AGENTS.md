@@ -35,6 +35,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-27: se a versão nova do Palco não falar com o processo antigo, ela avisa e o dono escolhe quando encerrar as sessões. O Palco nunca as encerra sozinho.
 - 2026-12-27: na prova 1, o dono testa à mão a `cvt`; a `tuios.dev/vt` só se a `cvt` falhar. O teste automático cobre as duas.
 - 2026-12-27: na prova 2, o dono faz o login das CLIs numa pasta isolada. Nenhuma credencial é copiada.
+- 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
 - Repositório privado no início.
 
 ## Dev Harness

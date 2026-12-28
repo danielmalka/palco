@@ -24,6 +24,7 @@ As capacidades acima são o que cada projeto declara; nada foi executado. A prov
 - **Preferência inicial:** `charm.land/cvt`, por já estar na v1, ser da mesma equipe do Bubble Tea e ter exemplo oficial. A `tuios.dev/vt` ganha se a `cvt` falhar em algum item do PRD, inclusive reconectar com a tela intacta.
 - **Hipótese a confirmar:** se o processo em segundo plano mantiver o emulador na memória, reconectar é só redesenhar a tela, e a falta de `snapshot` na `cvt` pesa pouco. Salvar em disco só importaria depois de reiniciar a máquina, quando a sessão já morreu e é retomada pela CLI.
 
-## Em aberto
-- Como a sessão segue viva com a janela fechada (processo em segundo plano) e como esse processo conversa com a tela.
-- Biblioteca de pseudoterminal, que deve ficar isolada do resto porque Windows é futuro declarado. A [`creack/pty`](https://github.com/creack/pty/blob/v1.1.24/start_windows.go) v1.1.24 devolve "não suportado" no Windows. Alternativa: [`charmbracelet/x/xpty`](https://github.com/charmbracelet/x/blob/xpty/v0.1.4/xpty/xpty.go) v0.1.4, que usa a `creack/pty` no Unix e o ConPTY no Windows; ainda é v0.
+## Processo em segundo plano
+- Um único processo guarda todas as sessões e o emulador de cada uma. A janela recebe quadros prontos, em JSON por linha, pelo socket Unix `~/.palco/palco.sock`, acessível só ao dono. Código em `internal/session` e `internal/protocol`.
+- Pseudoterminal: [`creack/pty`](https://github.com/creack/pty) v1.1.24, isolada em `internal/platform` porque Windows é futuro declarado: ela devolve ["não suportado" no Windows](https://github.com/creack/pty/blob/v1.1.24/start_windows.go). Alternativa para esse dia: [`charmbracelet/x/xpty`](https://github.com/charmbracelet/x/blob/xpty/v0.1.4/xpty/xpty.go) v0.1.4, que usa a `creack/pty` no Unix e o ConPTY no Windows; ainda é v0.
+- O histórico de rolagem é de 4.000 linhas por sessão, para limitar a memória.
