@@ -20,6 +20,8 @@ import (
 const (
 	// colorWait bounds how long the outer terminal has to tell its colors.
 	colorWait = 300 * time.Millisecond
+	// blinkEvery is half of the 1.2 s blink of the prototype.
+	blinkEvery = 600 * time.Millisecond
 	// retryEvery is the pause between attempts to connect again.
 	retryEvery = time.Second
 	sendWait   = 5 * time.Second
@@ -70,6 +72,7 @@ type reconnected struct {
 type (
 	colorsTimedOut struct{}
 	retry          struct{}
+	blink          struct{}
 )
 
 type model struct {
@@ -111,6 +114,9 @@ type model struct {
 	held       uint16         // mouse buttons pressed in the area, one bit each
 	last       terminal.Mouse // the last mouse event sent
 
+	// A timer runs only while a card needs the owner.
+	blinking, faded bool
+
 	farewell string // said after leaving
 	err      error  // the failure that made the screen leave
 }
@@ -149,8 +155,12 @@ func retryLater() tea.Cmd {
 // failure recorded ends the screen.
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
-	if m.err != nil {
+	switch {
+	case m.err != nil:
 		cmd = tea.Quit
+	case !m.blinking && m.someoneNeeds():
+		m.blinking = true
+		cmd = tea.Batch(cmd, tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blink{} }))
 	}
 	return m, cmd
 }
@@ -204,8 +214,14 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 	case reconnected:
 		return m.unasked(func() tea.Cmd { return m.resume(msg) })
+	case blink:
+		m.blinking, m.faded = false, !m.faded && m.someoneNeeds()
 	}
 	return nil
+}
+
+func (m *model) someoneNeeds() bool {
+	return slices.ContainsFunc(m.cards, func(c card) bool { return c.needs() })
 }
 
 func (m *model) setColor(dst *string, c color.Color) {

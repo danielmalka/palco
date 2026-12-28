@@ -42,6 +42,7 @@ func run() {
 		work  = flag.Int("work", 0, "numbered lines written after the gate")
 		ask   = flag.String("ask", "", "after the work, file for the cursor position reply")
 		done  = flag.String("done", "", "file created after everything")
+		steps = flag.String("replay", "", "file whose lines are written, one for each Enter received")
 	)
 	flag.Parse()
 	if _, err := term.MakeRaw(os.Stdin.Fd()); err != nil {
@@ -112,6 +113,14 @@ func run() {
 	}
 
 	var typed []byte
+	var replay []string
+	if *steps != "" {
+		data, err := os.ReadFile(*steps)
+		if err != nil {
+			fail(err)
+		}
+		replay = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	}
 	for {
 		select {
 		case <-resized:
@@ -119,6 +128,12 @@ func run() {
 				redraw()
 			}
 		case data := <-input:
+			for range strings.Count(string(data), "\r") {
+				if len(replay) > 0 {
+					out(replay[0])
+					replay = replay[1:]
+				}
+			}
 			switch *echo {
 			case "hex":
 				out(hex.EncodeToString(data) + " ")

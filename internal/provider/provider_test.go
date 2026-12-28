@@ -47,6 +47,28 @@ func TestArgv(t *testing.T) {
 	}
 }
 
+func TestTopic(t *testing.T) {
+	for _, c := range []struct {
+		kind        Kind
+		title, want string
+	}{
+		{Claude, "✳ Example topic", "Example topic"},
+		{Claude, "⠂ Example topic", "Example topic"},
+		{Claude, "✳ Claude Code", ""},
+		{Claude, "Claude Code", ""},
+		{Claude, "claude", ""},
+		{Claude, "✳ ", ""},
+		{Claude, "", ""},
+		{Claude, "a plain topic", "a plain topic"},
+		{Codex, "project | Example topic", ""},
+		{Shell, "✳ ~/dir", "✳ ~/dir"},
+	} {
+		if got := Topic(c.kind, c.title); got != c.want {
+			t.Errorf("%s %q: %q, want %q", c.kind, c.title, got, c.want)
+		}
+	}
+}
+
 // The package knows nothing of the rest of the program.
 func TestImportsNothingOfTheProject(t *testing.T) {
 	out, err := exec.Command("go", "list", "-f", `{{join .Imports " "}}`, ".").Output()

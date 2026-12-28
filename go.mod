@@ -10,6 +10,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/creack/pty v1.1.24
+	tuios.dev/progstatus v0.1.0
 	tuios.dev/vt v0.3.3
 )
 
@@ -28,5 +29,4 @@ require (
 	go.mitchellh.com/libghostty v0.0.0-20261107144202-b13f277ddcb2 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	tuios.dev/progstatus v0.1.0 // indirect
 )

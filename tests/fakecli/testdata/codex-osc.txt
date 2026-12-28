@@ -1,0 +1,10 @@
+]0;project | Example topic | Tasks 1/3\
+]7501;state=idle:app=codex\
+]7501;state=working:app=codex\
+]0;[ ! ] Action Required | project | Example topic | Tasks 1/3\
+]7501;state=blocked:app=codex:kind=permission\
+]9;Approval requested: touch example.txt\
+]9;Codex wants to edit a.md\
+]7501;state=blocked:app=codex:kind=permission:id=startup/trust\
+]7501;state=clear:id=startup/trust\
+]7501;state=done:app=codex\

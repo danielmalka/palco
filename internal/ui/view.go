@@ -127,7 +127,7 @@ func (m *model) right(g *grid, x, w, h int) {
 	at = g.text(at, 2, c.model(), bold(colText), end-at) + 2
 	at = g.text(at, 2, c.project(), fg(colCyan), end-at) + 2
 	symbol, word, color := c.state()
-	g.text(at, 2, symbol+" "+word, fg(color), end-at)
+	g.text(at, 2, symbol+" "+strings.ToLower(word), fg(color), end-at)
 	g.text(x, 3, rule, fg(colDim), w)
 	// Under a dialog or the shortcuts the program is drawn with the rest.
 	if !m.onCLI() {

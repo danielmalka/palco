@@ -44,3 +44,26 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 Nas telas do próprio Palco, setas, Enter e Esc funcionam sem o prefixo. O mouse escolhe cards e botões, e a roda rola a barra.
 
 Ao fechar uma sessão viva, o Palco pergunta: deixar em 2º plano, encerrar ou cancelar. Abaixo de 112 colunas a barra vira ícones.
+
+## Estado no card
+
+O card mostra o que a própria CLI informa pelo terminal (OSC 7501). O Palco não adivinha.
+
+| No card | Quer dizer |
+|---|---|
+| `⠿ trabalhando` | a CLI está trabalhando |
+| `! PRECISA DE VOCÊ` | a CLI espera uma resposta sua; o card fica realçado e pisca |
+| `○ ocioso` | a CLI está parada, à espera de um pedido |
+| `✓ terminou` | a CLI disse que terminou, ou o programa saiu com código 0 |
+| `✗ erro` | a CLI disse que falhou, ou o programa saiu com outro código |
+| `? sem dado` | a CLI não informou o estado |
+
+No Claude Code, depois que você aprova, o card só volta a `trabalhando` quando a ferramenta termina.
+
+O tema, em até duas linhas, vem do título que o programa define. No Codex ele ainda aparece como "sem dado".
+
+Só uma sessão do Claude Code `ocioso` ou `terminou`, sem tarefa em segundo plano, fecha sem pedir confirmação. Todas as outras sessões vivas pedem.
+
+Um programa que morre dentro de um shell sem apagar o próprio relato deixa o card com o último estado. O card só se limpa se o shell marcar o prompt (OSC 133 A), se outro relato chegar ou com `reset`.
+
+Sessões abertas antes da atualização continuam no processo em segundo plano antigo e mostram "sem dado" até serem encerradas (`palco --encerrar-tudo`) e reabertas.

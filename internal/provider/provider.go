@@ -6,6 +6,8 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Kind is the kind of program in a session.
@@ -29,6 +31,26 @@ func Of(program string) Kind {
 		return Shell
 	}
 	return Other
+}
+
+// Topic is what the session is about, taken from the title the program set,
+// empty when the title does not tell. Codex has none yet.
+func Topic(k Kind, title string) string {
+	switch k {
+	case Codex:
+		return ""
+	case Claude:
+		// An animated symbol and a space come before the topic.
+		first, rest, _ := strings.Cut(title, " ")
+		if r, n := utf8.DecodeRuneInString(first); n == len(first) && (unicode.IsSymbol(r) || unicode.IsPunct(r)) {
+			title = rest
+		}
+		title = strings.TrimSpace(title)
+		if strings.EqualFold(title, Name(Claude)) || strings.EqualFold(title, string(Claude)) {
+			return ""
+		}
+	}
+	return title
 }
 
 // Symbol stands for the provider of a kind.

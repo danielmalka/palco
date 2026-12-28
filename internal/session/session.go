@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
+	"github.com/danielmalka/palco/internal/provider"
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
@@ -30,6 +31,7 @@ const (
 	maxProgram = 256
 	maxText    = 4096
 	peekLines  = 6
+	maxTopic   = 256
 )
 
 // clip cuts s to at most n bytes of valid text, without keeping the rest.
@@ -66,6 +68,12 @@ func (s *session) peek() (text string, ok bool) {
 	return text, ok
 }
 
+// report is what a session says about itself, as listed.
+type report struct {
+	terminal.Status
+	topic string
+}
+
 // session is a program and the emulator that holds its screen.
 type session struct {
 	id      string
@@ -75,6 +83,7 @@ type session struct {
 	started int64
 	// background is guarded by server.mu.
 	background bool
+	report     report      // guarded by server.mu
 	peeking    atomic.Bool // a peek is on its way
 	srv        *server
 	proc       *platform.Process
@@ -227,11 +236,23 @@ func (s *session) read() {
 		}
 	}()
 	buf := make([]byte, 32<<10)
+	var last report
+	kind := provider.Of(s.program)
 	for {
 		n, err := s.proc.Read(buf)
 		if n > 0 {
-			s.with(func(e terminal.Emulator) { _, _ = e.Write(buf[:n]) })
+			next := last
+			s.with(func(e terminal.Emulator) {
+				_, _ = e.Write(buf[:n])
+				// Cut before it is worked on: a title may be megabytes.
+				title := plain(provider.Topic(kind, clip(e.Title(), maxText)))
+				next = report{e.Status(), clip(title, maxTopic)}
+			})
 			s.srv.changed(s)
+			if next != last {
+				last = next
+				s.srv.reported(s, next)
+			}
 			if held == nil {
 				held = time.AfterFunc(syncTimeout, func() { s.srv.changed(s) })
 			} else {

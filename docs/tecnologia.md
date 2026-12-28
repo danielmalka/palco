@@ -47,3 +47,87 @@ As duas bibliotecas não mostram overline.
 - Um único processo guarda todas as sessões e o emulador de cada uma. A janela recebe quadros prontos, em JSON por linha, pelo socket Unix `~/.palco/palco.sock`, acessível só ao dono. Código em `internal/session` e `internal/protocol`.
 - Pseudoterminal: [`creack/pty`](https://github.com/creack/pty) v1.1.24, isolada em `internal/platform` porque Windows é futuro declarado: ela devolve ["não suportado" no Windows](https://github.com/creack/pty/blob/v1.1.24/start_windows.go). Alternativa para esse dia: [`charmbracelet/x/xpty`](https://github.com/charmbracelet/x/blob/xpty/v0.1.4/xpty/xpty.go) v0.1.4, que usa a `creack/pty` no Unix e o ConPTY no Windows; ainda é v0.
 - O histórico de rolagem é de 4.000 linhas por sessão, para limitar a memória.
+
+## Prova 2: de onde vem cada dado (2026-12-28)
+
+Teste feito com Claude Code 2.1.358 e codex-cli 0.180.0, abertos num pseudoterminal, sem gravar configuração. Claude: `--settings`, quase sempre com `--setting-sources project,local`. Codex: só `-c`.
+
+### Achado principal
+
+Claude Code 2.1.358 e codex-cli 0.180.0 publicam o estado na própria saída do terminal, pelo Program Status Protocol (OSC 7501). Especificação: [superlogical.com/rex/docs/build/program-status](https://www.superlogical.com/rex/docs/build/program-status). O Palco lê esse protocolo com `tuios.dev/progstatus` v0.1.0 (licença MIT).
+
+- O Claude só publica depois que o terminal responde à consulta `OSC 7501 ; ?`. A resposta testada foi devolver a própria consulta na entrada da CLI. Sem resposta, só a consulta aparece.
+- O Codex publica sem consulta.
+
+Campos vistos: `state` (`idle`, `working`, `done`, `blocked`, `clear`), `app`, `kind=permission`, `id` e `title` (base64; tarefa em segundo plano e subagente, só no Claude), `progress` (percentual de tarefas, só no Claude) e `msg` (base64, só no Claude: frase curta durante `working`; ferramenta e alvo durante `blocked`).
+
+### As 22 células
+
+Confirmado = confirmado em execução.
+
+| Dado | Claude Code 2.1.358 | Codex 0.180.0 |
+|---|---|---|
+| Modelo | Confirmado. Statusline `model.id` e `model.display_name`; `SessionStart.model`. Na abertura e a cada resposta. | Confirmado. Arquivo de sessão `turn_context.model`, a cada pedido. |
+| Contexto | Confirmado. Statusline `context_window.used_percentage` e `context_window_size`. A cada resposta. | Confirmado. Arquivo de sessão `token_count.info.last_token_usage` e `model_context_window`, a cada chamada ao modelo. O percentual é calculado pelo Palco. |
+| Trabalhando e ocioso | Confirmado. OSC 7501 `state`; hooks `UserPromptSubmit`, `Stop` e `Interrupt`. | Confirmado. OSC 7501 `state`; arquivo de sessão `task_started`, `task_complete` e `turn_aborted`. |
+| Precisa de você | Confirmado. OSC 7501 `blocked:kind=permission` e hook `PermissionRequest` chegam juntos, até ~0,2 s antes ou junto da tela. `Notification` (`notification_type=permission_prompt`) e OSC 9 chegam só ~6 s depois. | Confirmado. OSC 7501 `blocked:kind=permission`, OSC 9 e título `Action Required`, no mesmo milissegundo, junto da tela. |
+| Frase do tema | Confirmado. Título OSC 0; statusline `session_name`. Aparece segundos após o primeiro pedido. | Confirmado. Título OSC 0 com `thread-title` (opção `tui.terminal_title`). Primeiro o começo do pedido, segundos depois o tema. |
+| Tarefas | Confirmado só com `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` no ambiente. `PostToolUse` de `TaskCreate` (`subject`) e de `TaskUpdate` (`taskId`, `status`); hooks `TaskCreated` e `TaskCompleted`; OSC 7501 `progress`. | Confirmado só com `-c tools.update_plan.enabled=true`. Título `Tasks 1/3`; lista (`step`, `status`) na entrada de `update_plan` no arquivo de sessão. |
+| Diff pendente | Confirmado. `PermissionRequest.tool_input`: `file_path`, `old_string`, `new_string`. Chega antes da resposta. Sem números de linha. | Confirmado. Arquivo de sessão: `custom_tool_call.input` com `apply_patch` (texto do patch dentro de código). Antes da resposta. Sem números de linha. |
+| Comando pendente | Confirmado. `PermissionRequest.tool_input.command`. | Confirmado. Arquivo de sessão: `exec_command` com `cmd` e `workdir`; OSC 9 traz o comando. |
+| Resumo do que vai ser feito | Confirmado só para comando: `tool_input.description`. Em edição não há dado, porque o campo não existe. | Confirmado só para comando: `justification`, e só com pedido de escalada. Em edição não há dado: a tela só traz um texto fixo. |
+| Última frase antes do pedido | Confirmado. Transcrição (`assistant`, bloco `text`), já gravada com o pedido pendente; OSC 7501 `msg`. | Confirmado. Arquivo de sessão, mensagem `assistant` com `phase=commentary` antes da chamada. Só quando o modelo escreve uma. |
+| Retomar a conversa | Confirmado. `session_id` nos hooks, na statusline e no texto de saída; `--resume <id>`; `SessionStart.source=resume` com o mesmo id e tarefas mantidas. | Confirmado. `notify.thread-id`, `session_meta.id` e texto de saída; `codex resume <id>`. |
+
+### Transições de estado
+
+| Passagem | Claude Code (OSC 7501 / hooks) | Codex (OSC 7501 / arquivo de sessão) |
+|---|---|---|
+| abertura para ocioso | `idle` / `SessionStart` | `blocked` `id=startup/trust` (tela de pasta), `clear`, `idle` |
+| ocioso para trabalhando | `working` / `UserPromptSubmit` | `working` / `task_started` |
+| trabalhando para precisa de você | `blocked` / `PermissionRequest` | `blocked` / sem evento próprio (só a chamada pendente) |
+| precisa de você para trabalhando (aprovar) | `working` / só `PostToolUse`, depois da ferramenta | `working` / sem evento próprio |
+| precisa de você para ocioso (recusar) | `idle` / `Interrupt` (sem `PermissionDenied` nem `Stop`) | `working` e logo `idle` / `turn_aborted` |
+| trabalhando para ocioso (terminar) | `done` / `Stop` | `done` / `task_complete`, `notify` |
+| trabalhando para ocioso (Esc) | `idle` / `Interrupt` | `idle` / `turn_aborted` |
+| saída | `clear` / `SessionEnd` | `clear` |
+
+- Recusa no Claude: opção "No". No Codex: Esc (mesmo item da opção 3).
+- `ls` sozinho não pediu aprovação em nenhuma das duas. A aprovação de comando foi testada com `touch`.
+- Claude, segundo plano: `working` com `id` e `title`; `clear` com o mesmo `id` ao acabar; `done` só no fim. `Stop.background_tasks` lista o que roda. O aviso de fim abre uma resposta nova (`UserPromptSubmit`). `SubagentStop` dispara após quase toda resposta, sem `SubagentStart`: não serve para contar subagentes.
+- Codex, subagente: cria outro arquivo de sessão. O estado do principal foi `working` e `done`, sem `id`. O `done` veio com o `sleep` ainda rodando ou recém-acabado: não usar para saber de segundo plano.
+
+### Como o Palco coleta em cada CLI
+
+Nenhum arquivo de configuração muda. Tudo entra pela linha de comando ou pelo ambiente na abertura.
+
+**Claude Code.** O que o Palco precisa passar, por dado:
+
+| Dado | O que o Palco passa |
+|---|---|
+| Estado, precisa de você, tema, percentual de tarefas | nada: só responder à consulta OSC 7501 |
+| Diff, comando, descrição, identificador, transcrição | hooks `SessionStart` e `PermissionRequest` |
+| Modelo e contexto ao vivo | `statusLine` |
+| Contagem e lista de tarefas | variável de ambiente; hooks `PostToolUse` para `TaskCreate` e `TaskUpdate` |
+
+- A variável de tarefas entra pelo ambiente, não pelo `env` do `--settings`. Sem ela, a ferramenta de tarefas não aparece, nem com todas as fontes.
+- Testado com todas as fontes (sem `--setting-sources`), com hooks e statusline falsos em `.claude/settings.local.json`:
+  - Hooks somam: os do `--settings` e os locais rodaram (`SessionStart`, `PermissionRequest`, `Stop`).
+  - Statusline substitui: a do `--settings` tomou o lugar da local. Sem `statusLine` no `--settings`, a local apareceu.
+  - O OSC 7501 funcionou com todas as fontes.
+- Para não perder a statusline do dono, o Palco encadeia: lê a statusline em vigor e a chama com a mesma entrada. O kit fez esse encadeamento com uma statusline falsa. A regra R49 não se aplica ao que foi testado.
+
+**Codex.** O Palco pega estado, tema e contagem pela saída do terminal, e o resto pelo arquivo de sessão. Sem hooks. Opções passadas com `-c` na abertura: `tui.terminal_title`, `tui.notifications`, `tui.notification_method="osc9"`, `tui.notification_condition="always"`, `tools.update_plan.enabled=true` e `notify`. O `notify` substitui o do usuário, só nesta sessão.
+
+Sim para estado, precisa de você, tema, contagem de tarefas, comando (OSC 9), modelo, contexto, diff, justificativa, última frase e identificador. Ressalva: diff, justificativa e lista de tarefas saem de um código dentro de `custom_tool_call.input`, formato interno e frágil. Se a leitura falhar, mostrar "sem dado". O id da sessão vem no `notify` (só ao fim da primeira resposta) ou no título, antes do tema.
+
+**Decisões do dono (2026-12-28):**
+- As opções entram na abertura, sem tela de ok.
+- A ferramenta de tarefas vem ligada e pode ser desligada.
+
+### Limites
+
+- A resposta à consulta OSC 7501 não veio de documentação lida: foi inferida por tentativa. Uma atualização pode mudar. OSC 7501 vazio por alguns segundos após abrir deve virar "sem dado".
+- Um só modelo por CLI nas aprovações (`haiku`; `gpt-6-luna` com esforço `low`). Outros modelos podem nomear as ferramentas de outro jeito.
+- Não testados: aprovação dentro de subagente, pergunta ao usuário, plano do Claude, MCP, compactação, edição de vários arquivos, comando longo (corte em `msg` e OSC 9), "sempre permitir" e reabrir com aprovação pendente.
+- Codex: a política `untrusted` não existe em 0.180.0 (só `on-request` e `never`). O teste usou `on-request` com `-s read-only`.
