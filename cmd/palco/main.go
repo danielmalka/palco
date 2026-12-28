@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"slices"
 
 	"github.com/danielmalka/palco/internal/platform"
@@ -28,6 +29,10 @@ func main() {
 	// daemon is internal: the screen starts it.
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {
+		// Keeps the collector's headroom within the 100 MB per session of ADR-001.
+		if os.Getenv("GOGC") == "" {
+			debug.SetGCPercent(40)
+		}
 		err = session.Run()
 	} else {
 		err = screen(os.Args[1:], os.Stdout)
