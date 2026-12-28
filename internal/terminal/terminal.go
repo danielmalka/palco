@@ -4,6 +4,10 @@ package terminal
 
 import "image/color"
 
+// ScrollbackLines is the history each emulator adapter keeps per session, so
+// that a full one stays within the memory ceiling of ADR-001.
+const ScrollbackLines = 4000
+
 // Size is a terminal size in cells.
 type Size struct{ Cols, Rows int }
 

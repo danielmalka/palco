@@ -43,6 +43,7 @@ type emulator struct {
 // New returns an emulator of the given size.
 func New(size terminal.Size) terminal.Emulator {
 	e := &emulator{vt: cvt.NewEmulator(size.Cols, size.Rows), modes: map[ansi.Mode]bool{}, decoder: ansi.NewParser()}
+	e.vt.SetScrollbackSize(terminal.ScrollbackLines)
 	reset := func() { e.text = e.text[:0] }
 	e.decoder.SetHandler(ansi.Handler{
 		Print: func(r rune) {

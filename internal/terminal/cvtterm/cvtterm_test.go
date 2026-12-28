@@ -460,3 +460,11 @@ func TestWriteRejoinsAfterReset(t *testing.T) {
 		h.wantText(10, "abe\u0301", "")
 	}
 }
+
+func TestScrollbackIsBounded(t *testing.T) {
+	h := newHarness(t, 20, 5)
+	h.write(strings.Repeat("x\r\n", terminal.ScrollbackLines+100))
+	if got := h.Frame().ScrollLen; got != terminal.ScrollbackLines {
+		t.Errorf("history of %d lines", got)
+	}
+}
