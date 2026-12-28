@@ -207,7 +207,6 @@ func TestPanicEndsOnlyItsSession(t *testing.T) {
 	c := connect(t)
 	good := c.open(request(home, "printf good; cat"))
 	m := request(home, `echo $$ > pid; while [ ! -e go ]; do sleep 0.02; done; echo BOOM; sleep 30`)
-	m.Emulator = "boom"
 	bad := c.open(m)
 	if err := os.WriteFile(filepath.Join(home, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)

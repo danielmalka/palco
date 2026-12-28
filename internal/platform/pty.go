@@ -24,15 +24,16 @@ type Process struct {
 	reaped bool
 }
 
-// Start runs argv in dir with exactly env. A program name without a slash is
+// Start runs argv in dir with env, PWD set to dir. A program name without a slash is
 // searched in the PATH of env, not in the caller's.
 func Start(argv []string, dir string, env []string, cols, rows int) (*Process, error) {
 	path, err := lookPath(argv[0], env)
 	if err != nil {
 		return nil, err
 	}
-	// A nil Env would hand the caller's environment to the program.
-	cmd := &exec.Cmd{Path: path, Args: argv, Dir: dir, Env: append([]string{}, env...)}
+	// A nil Env would hand the caller's environment to the program. Of a
+	// repeated name exec keeps the last, so this PWD replaces the asker's.
+	cmd := &exec.Cmd{Path: path, Args: argv, Dir: dir, Env: append(append([]string{}, env...), "PWD="+dir)}
 	master, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if err != nil {
 		return nil, fmt.Errorf("start %s: %w", argv[0], err)

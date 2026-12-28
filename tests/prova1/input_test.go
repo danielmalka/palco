@@ -164,17 +164,18 @@ func TestMouse(t *testing.T) {
 		w.see("READY")
 		var want string
 		for _, e := range []struct{ in, want string }{
-			{"\x1b[<0;30;5M", "\x1b[<0;6;5M"}, // click
-			{"\x1b[<0;30;5m", "\x1b[<0;6;5m"},
-			{"\x1b[<64;40;7M", "\x1b[<64;16;7M"}, // wheel up
-			{"\x1b[<65;40;7M", "\x1b[<65;16;7M"}, // and down
-			{"\x1b[<2;25;1M", "\x1b[<2;1;1M"},    // right button, first cell
-			{"\x1b[<2;25;1m", "\x1b[<2;1;1m"},
-			{"\x1b[<0;100;30M", "\x1b[<0;76;30M"},  // last cell
-			{"\x1b[<32;90;29M", "\x1b[<32;66;29M"}, // drag
-			{"\x1b[<0;90;29m", "\x1b[<0;66;29m"},
-			{"\x1b[<0;10;5M\x1b[<0;10;5m\x1b[<64;10;5M", ""},               // over the bar
-			{"\x1b[<16;30;5M\x1b[<16;30;5m", "\x1b[<16;6;5M\x1b[<16;6;5m"}, // ctrl+click
+			{"\x1b[<0;41;9M", "\x1b[<0;6;5M"}, // click
+			{"\x1b[<0;41;9m", "\x1b[<0;6;5m"},
+			{"\x1b[<64;51;11M", "\x1b[<64;16;7M"}, // wheel up
+			{"\x1b[<65;51;11M", "\x1b[<65;16;7M"}, // and down
+			{"\x1b[<2;36;5M", "\x1b[<2;1;1M"},     // right button, first cell
+			{"\x1b[<2;36;5m", "\x1b[<2;1;1m"},
+			{"\x1b[<0;120;29M", "\x1b[<0;85;25M"},  // last cell
+			{"\x1b[<32;90;28M", "\x1b[<32;55;24M"}, // drag
+			{"\x1b[<0;90;28m", "\x1b[<0;55;24m"},
+			{"\x1b[<0;10;5M\x1b[<0;10;5m\x1b[<64;10;5M", ""},               // over the sidebar
+			{"\x1b[<0;50;3M\x1b[<0;50;3m\x1b[<0;50;30M\x1b[<0;50;30m", ""}, // header and last line
+			{"\x1b[<16;41;9M\x1b[<16;41;9m", "\x1b[<16;6;5M\x1b[<16;6;5m"}, // ctrl+click
 		} {
 			want += e.want
 			w.typed(e.in)
@@ -213,7 +214,7 @@ func TestPrefixo(t *testing.T) {
 func (p *proof) bar(w *window) {
 	p.Helper()
 	p.until("the prefix on the bar", "Palco", func() bool {
-		return strings.Contains(area(w.frame().Lines, 0, barWidth, w.rows).text(), "x: encerrar")
+		return strings.Contains(area(w.frame().Lines, 0, w.rows-1, w.cols, 1).text(), "aperte a tecla do atalho")
 	})
 }
 
@@ -243,7 +244,7 @@ func run(a, b int) []int {
 
 const (
 	history = 4000             // terminal.ScrollbackLines, written as a literal on purpose
-	full    = history + 30 - 1 // lines that fit: the history and the screen, less the cursor's row
+	full    = history + 25 - 1 // lines that fit: the history and the screen, less the cursor's row
 )
 
 func wheel(n int, up bool) string {
@@ -251,7 +252,7 @@ func wheel(n int, up bool) string {
 	if up {
 		button = 64
 	}
-	return strings.Repeat(fmt.Sprintf("\x1b[<%d;30;5M", button), n)
+	return strings.Repeat(fmt.Sprintf("\x1b[<%d;45;9M", button), n)
 }
 
 // The wheel reaches the first line of an answer that fills the whole history.
@@ -261,15 +262,15 @@ func TestRolagem(t *testing.T) {
 			p.Fatalf("history is %d lines now", terminal.ScrollbackLines)
 		}
 		w := p.start("-lines", strconv.Itoa(full))
-		bottom := func(g grid) bool { return slices.Equal(numbers(g), run(full-28, full)) }
+		bottom := func(g grid) bool { return slices.Equal(numbers(g), run(full-23, full)) }
 		w.expect("the end of the answer", bottom)
 		w.typed(wheel(10, true))
-		w.expect("30 lines up", func(g grid) bool { return slices.Equal(numbers(g), run(full-58, full-29)) })
+		w.expect("30 lines up", func(g grid) bool { return slices.Equal(numbers(g), run(full-53, full-29)) })
 		w.typed(wheel(1500, true))
-		w.expect("the first line", func(g grid) bool { return slices.Equal(numbers(g), run(1, 30)) && g.row(0) == "line 00001" })
+		w.expect("the first line", func(g grid) bool { return slices.Equal(numbers(g), run(1, 25)) && g.row(0) == "line 00001" })
 		p.until("the cursor to hide while scrolled back", "biblioteca ou Palco", func() bool { return !w.frame().CursorVisible })
 		w.typed(wheel(5, false))
-		w.expect("15 lines down", func(g grid) bool { return slices.Equal(numbers(g), run(16, 45)) })
+		w.expect("15 lines down", func(g grid) bool { return slices.Equal(numbers(g), run(16, 40)) })
 		w.typed("a") // typing goes back to the end
 		w.expect("the end again", bottom)
 	})

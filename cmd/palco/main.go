@@ -8,24 +8,22 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
-	"slices"
 
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/session"
-	"github.com/danielmalka/palco/internal/terminal"
 	"github.com/danielmalka/palco/internal/terminal/cvtterm"
-	"github.com/danielmalka/palco/internal/terminal/tuiosvt"
 	"github.com/danielmalka/palco/internal/ui"
 )
 
 const usage = `uso:
-  palco [--emulator cvt|tuiosvt] -- <comando> [args]   abre uma sessão
-  palco [--session <id>]                               volta a uma sessão viva
-dentro: ctrl+] q sai, ctrl+] x encerra a sessão, ctrl+] ctrl+] envia ctrl+]`
+  palco -- <comando> [args]   abre uma sessão
+  palco                       volta às sessões vivas
+  palco --encerrar-tudo       encerra todas as sessões
+dentro: ctrl+] ? mostra os atalhos, ctrl+] q sai sem encerrar nada`
 
 func main() {
-	session.Emulators = map[string]func(terminal.Size) terminal.Emulator{"cvt": cvtterm.New, "tuiosvt": tuiosvt.New}
+	session.NewEmulator = cvtterm.New
 	// daemon is internal: the screen starts it.
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {
@@ -39,18 +37,17 @@ func main() {
 	}
 	if err != nil {
 		// The text may echo arguments.
-		fmt.Fprintf(os.Stderr, "palco: %s\n", ui.Clean(err.Error()))
+		fmt.Fprintf(os.Stderr, "palco: %s\n", protocol.Clean(err.Error()))
 		os.Exit(1)
 	}
 }
 
-// screen reads the command line and shows a session. Whatever can fail without
+// screen reads the command line and shows the window. Whatever can fail without
 // the background process fails before connecting to it.
 func screen(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("palco", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	emulator := flags.String("emulator", "cvt", "")
-	id := flags.String("session", "", "")
+	endEvery := flags.Bool("encerrar-tudo", false, "")
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		_, err = fmt.Fprintln(out, usage)
 		return err
@@ -60,42 +57,33 @@ func screen(args []string, out io.Writer) error {
 	argv := flags.Args()
 	dash := len(args) > len(argv) && args[len(args)-len(argv)-1] == "--"
 	switch {
+	case *endEvery && (dash || len(argv) > 0):
+		return errors.New("--encerrar-tudo não combina com outra opção nem com comando")
+	case *endEvery:
+		return endAll(out)
 	case !dash && len(argv) > 0:
 		return fmt.Errorf("use -- antes do comando: %s", argv[0])
 	case dash && (len(argv) == 0 || argv[0] == ""):
 		return errors.New("falta o comando depois de --")
-	case dash && *id != "":
-		return errors.New("--session não abre comando")
-	}
-	if _, ok := session.Emulators[*emulator]; !ok {
-		return fmt.Errorf("emulador não registrado: %s", *emulator)
 	}
 
-	cfg := ui.Config{Connect: connect}
+	cfg := ui.Config{Connect: connect, Env: os.Environ()}
+	// Only a command needs the folder; without one, a removed folder is no reason
+	// to keep the window from the live sessions.
+	dir, err := os.Getwd()
+	if err != nil && dash {
+		return err
+	}
+	cfg.Dir = dir
 	if dash {
-		dir, err := os.Getwd()
-		if err != nil {
-			return err
-		}
-		cfg.Program = argv[0]
-		cfg.Open = &protocol.Msg{
-			Type: protocol.TypeOpen, Argv: argv, Dir: dir, Env: os.Environ(), Emulator: *emulator,
-		}
+		cfg.Open = &protocol.Msg{Type: protocol.TypeOpen, Argv: argv, Dir: dir, Env: cfg.Env}
 	}
 	conn, sessions, err := connect()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	cfg.Conn = conn
-
-	if !dash {
-		s, err := pick(sessions, *id, out)
-		if err != nil || s.ID == "" {
-			return err
-		}
-		cfg.ID, cfg.Program = s.ID, s.Program
-	}
+	cfg.Conn, cfg.Sessions = conn, sessions
 	cfg.Hangup = platform.Hangup()
 	farewell, err := ui.Run(cfg)
 	if farewell != "" {
@@ -104,30 +92,24 @@ func screen(args []string, out io.Writer) error {
 	return err
 }
 
-// pick chooses the session asked for, or the only one. With none or several it
-// says so and returns none.
-func pick(sessions []protocol.SessionInfo, id string, out io.Writer) (protocol.SessionInfo, error) {
-	var none protocol.SessionInfo
-	if id != "" {
-		i := slices.IndexFunc(sessions, func(s protocol.SessionInfo) bool { return s.ID == id })
-		if i < 0 {
-			return none, fmt.Errorf("sessão desconhecida: %s", id)
-		}
-		return sessions[i], nil
+// endAll ends every session of the background process and says how many.
+func endAll(out io.Writer) error {
+	n, err := session.EndAll()
+	var said string
+	switch {
+	case errors.Is(err, session.ErrNotRunning):
+		said = "nenhum processo em segundo plano"
+	case err != nil:
+		return fmt.Errorf("encerrar (%d encerradas): %w", n, err)
+	case n == 0:
+		said = "nenhuma sessão viva"
+	case n == 1:
+		said = "1 sessão encerrada"
+	default:
+		said = fmt.Sprintf("%d sessões encerradas", n)
 	}
-	switch len(sessions) {
-	case 0:
-		_, err := fmt.Fprintln(out, "palco: nenhuma sessão viva")
-		return none, err
-	case 1:
-		return sessions[0], nil
-	}
-	list := "palco: várias sessões; escolha com palco --session <id>\n"
-	for _, s := range sessions {
-		list += ui.Clean(s.ID) + "  " + ui.Clean(s.Program) + "\n"
-	}
-	_, err := io.WriteString(out, list)
-	return none, err
+	_, err = fmt.Fprintln(out, "palco: "+said)
+	return err
 }
 
 func connect() (ui.Link, []protocol.SessionInfo, error) {

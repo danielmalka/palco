@@ -14,9 +14,12 @@ import (
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
-// Emulators maps the name asked in open to its constructor. The program sets it
-// before Run.
-var Emulators map[string]func(terminal.Size) terminal.Emulator
+// NewEmulator builds the emulator of each session. The program sets it before
+// Run.
+var NewEmulator func(terminal.Size) terminal.Emulator
+
+// maxSessions is how many can be live at once, in the bar and in the background.
+const maxSessions = 100
 
 // startGrace is how long a new process waits for its first connection.
 const startGrace = 5 * time.Second
@@ -31,6 +34,8 @@ type server struct {
 	screen   *client // the connection that said hello last
 	used     bool    // a connection arrived, or startGrace passed
 	closing  bool
+	starting int   // opens in flight
+	started  int64 // of the last session opened
 
 	opening, running, writers sync.WaitGroup
 }
@@ -201,5 +206,6 @@ func (srv *server) supervise(s *session) {
 		}
 		srv.screen.push(exited)
 	}
+	srv.notify() // after exited, which has the last frame
 	srv.leaveIfIdle()
 }

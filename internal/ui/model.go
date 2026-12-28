@@ -1,5 +1,5 @@
-// Package ui is the screen: a bar beside the frames of one session. It knows the
-// connection only, never a pseudoterminal or an emulator.
+// Package ui is the screen: a card per session beside the frames of one of them.
+// It knows the connection only, never a pseudoterminal or an emulator.
 package ui
 
 import (
@@ -42,15 +42,16 @@ type Link interface {
 // Connect returns a new connection, already past hello, and the live sessions.
 type Connect func() (Link, []protocol.SessionInfo, error)
 
-// Config is what the screen starts with: a session to open, or the id and
-// program of a live one.
+// Config is what the screen starts with: the live sessions and, maybe, one to
+// open.
 type Config struct {
-	Conn    Link
-	Connect Connect
-	Open    *protocol.Msg // size and colors are filled in by the screen
-	ID      string
-	Program string
-	Hangup  <-chan os.Signal // signals that ask the screen to leave
+	Conn     Link
+	Connect  Connect
+	Open     *protocol.Msg // size and colors are filled in by the screen
+	Sessions []protocol.SessionInfo
+	Env      []string         // of this window, for sessions it opens
+	Dir      string           // the folder this window was started in
+	Hangup   <-chan os.Signal // signals that ask the screen to leave
 }
 
 // incoming is one result of Recv; conn tells an old connection apart.
@@ -72,10 +73,26 @@ type (
 )
 
 type model struct {
-	conn        Link
-	connect     Connect
-	open        *protocol.Msg
-	id, program string
+	conn    Link
+	connect Connect
+	open    *protocol.Msg
+
+	cards  []card // newest first, none in the background
+	sel    string // the id of the shown session, empty when none
+	roll   int    // the first card in view
+	hidden []card // the sessions in the background
+
+	screen  screen
+	help    bool
+	confirm *confirm
+	form    form
+	asked   *protocol.Msg // the open the form is waiting for
+	backID  string        // chosen on the background screen
+	backEnd bool          // "Encerrar" has the focus there
+	peek    string        // the preview of the chosen one
+	want    string        // the session to show once it is back from the background
+	env     []string
+	dir     string
 
 	width, height int
 	sized         bool
@@ -83,21 +100,25 @@ type model struct {
 	waited        bool   // the colors are not waited for any longer
 	attached      bool   // open or show was sent
 
-	frame  terminal.Frame
-	exited bool
-	code   int
 	down   bool // the connection dropped
 	prefix bool // ctrl+] was pressed
 	notice string
-	held   uint16         // mouse buttons pressed in the area, one bit each
-	last   terminal.Mouse // the last mouse event sent
+	// What is ignored for a moment, see quiet.go.
+	quietUntil time.Time // everything sent to the program
+	keyUntil   time.Time // quietKey only
+	quietKey   rune
+	closed     bool           // the last key closed a dialog or a form
+	held       uint16         // mouse buttons pressed in the area, one bit each
+	last       terminal.Mouse // the last mouse event sent
 
 	farewell string // said after leaving
 	err      error  // the failure that made the screen leave
 }
 
 func newModel(cfg Config) *model {
-	return &model{conn: cfg.Conn, connect: cfg.Connect, open: cfg.Open, id: cfg.ID, program: cfg.Program}
+	m := &model{conn: cfg.Conn, connect: cfg.Connect, open: cfg.Open, env: cfg.Env, dir: cfg.Dir}
+	m.list(cfg.Sessions)
+	return m
 }
 
 // Init reads the connection and asks the outer terminal for its colors.
@@ -138,6 +159,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height, m.sized = msg.Width, msg.Height, true
+		m.reveal()
 		if m.attached {
 			m.show()
 		}
@@ -153,7 +175,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.key(msg.Key())
 	case tea.PasteMsg:
 		m.prefix, m.notice = false, ""
-		m.input(protocol.Msg{Type: protocol.TypePaste, Text: msg.Content})
+		switch {
+		case m.holding():
+		case m.onCLI():
+			m.input(protocol.Msg{Type: protocol.TypePaste, Text: msg.Content})
+		case m.screen == screenNew && m.confirm == nil && !m.help:
+			m.form.add(msg.Content)
+		}
 	case tea.MouseClickMsg:
 		m.mouse(terminal.MousePress, msg.Mouse())
 	case tea.MouseReleaseMsg:
@@ -167,7 +195,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.BlurMsg:
 		m.input(protocol.Msg{Type: protocol.TypeFocus})
 	case incoming:
-		return m.receive(msg)
+		return m.unasked(func() tea.Cmd { return m.receive(msg) })
 	case retry:
 		connect := m.connect
 		return func() tea.Msg {
@@ -175,7 +203,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return reconnected{c, sessions, err}
 		}
 	case reconnected:
-		return m.resume(msg)
+		return m.unasked(func() tea.Cmd { return m.resume(msg) })
 	}
 	return nil
 }
@@ -192,9 +220,10 @@ func (m *model) setColor(dst *string, c color.Color) {
 	m.start()
 }
 
-// area is the size of the program, beside the bar.
+// area is the size of the program: beside the sidebar, under the header and
+// above the last line.
 func (m *model) area() (cols, rows int) {
-	return max(1, min(m.width-barWidth, maxSide)), max(1, min(m.height, maxSide))
+	return max(1, min(m.width-m.left(), maxSide)), max(1, min(m.height-areaTop-1, maxSide))
 }
 
 // start sends open or show, once the size is known and the colors are either
@@ -216,19 +245,19 @@ func (m *model) start() {
 
 // show asks for the frames of the session, at the current size and colors.
 func (m *model) show() {
-	if m.id == "" || m.exited {
+	if m.sel == "" || m.ended() {
 		return
 	}
 	cols, rows := m.area()
-	m.send(protocol.Msg{Type: protocol.TypeShow, ID: m.id, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg})
+	m.send(protocol.Msg{Type: protocol.TypeShow, ID: m.sel, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg})
 }
 
 // input sends an event to the live session.
 func (m *model) input(msg protocol.Msg) {
-	if m.id == "" || !m.attached || m.exited {
+	if m.sel == "" || !m.attached || m.ended() {
 		return
 	}
-	msg.ID = m.id
+	msg.ID = m.sel
 	m.send(msg)
 }
 
@@ -241,6 +270,8 @@ func (m *model) send(msg protocol.Msg) {
 	}
 	_ = m.conn.SetWriteDeadline(time.Now().Add(sendWait))
 	switch err := m.conn.Send(msg); {
+	case errors.Is(err, protocol.ErrTooLarge) && msg.Type == protocol.TypeOpen && m.open == nil:
+		m.asked, m.form.fail = nil, "o comando e o ambiente são grandes demais"
 	case errors.Is(err, protocol.ErrTooLarge):
 		m.notice = "grande demais para enviar"
 		if msg.Type == protocol.TypeOpen { // nothing to show: the screen ends
@@ -266,55 +297,98 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeReplaced:
 		m.farewell = msgReplaced
 		return tea.Quit
+	case msg.Type == protocol.TypeSessions:
+		m.list(msg.Sessions)
 	case msg.Type == protocol.TypeOpened && m.open != nil:
-		m.id, m.open = msg.ID, nil
-		m.show()
-	case msg.Type == protocol.TypeFrame && msg.ID == m.id && msg.Frame != nil:
-		m.frame = *msg.Frame
-	case msg.Type == protocol.TypeExited && msg.ID == m.id:
-		m.exited, m.code, m.prefix = true, msg.Code, false
-		if msg.Frame != nil {
-			m.frame = *msg.Frame
+		m.opened(msg.ID, m.open)
+		m.open = nil
+	case msg.Type == protocol.TypeOpened && m.asked != nil:
+		m.screen = screenSession
+		m.opened(msg.ID, m.asked)
+		m.asked = nil
+		// The Enter that sent the form may still be down.
+		m.waitFor(tea.KeyEnter)
+	case msg.Type == protocol.TypePeek && msg.ID == m.backID:
+		m.peek = msg.Text
+	case msg.Type == protocol.TypeFrame && msg.ID == m.sel && msg.Frame != nil:
+		if c := m.current(); c != nil {
+			c.frame = *msg.Frame
+		}
+	case msg.Type == protocol.TypeExited:
+		if i := m.index(msg.ID); i >= 0 {
+			c := &m.cards[i]
+			c.exited, c.code = true, msg.Code
+			if msg.Frame != nil {
+				c.frame = *msg.Frame
+			}
+			if msg.ID == m.sel {
+				m.prefix = false
+			}
+			// Closed from the dialog: its card goes too.
+			if c.closing {
+				m.closeCard(msg.ID)
+			}
 		}
 	case msg.Type == protocol.TypeError && m.open != nil:
-		m.err = errors.New(Clean(msg.Text))
+		m.err = errors.New(protocol.Clean(msg.Text))
 		return tea.Quit
-	case msg.Type == protocol.TypeError && msg.ID == m.id && !m.exited:
+	case msg.Type == protocol.TypeError && m.asked != nil && msg.ID == "":
+		m.asked, m.form.fail = nil, "não abriu: "+msg.Text
+	case msg.Type == protocol.TypeError && msg.ID == m.sel && !m.ended():
 		m.notice = msg.Text
 	}
 	return recv(m.conn)
 }
 
-// lost handles a dropped connection. An ended session has nothing to come back
-// for, and a session being opened has no id to look for.
+// lost handles a dropped connection. A session being opened has no id to look
+// for.
 func (m *model) lost() tea.Cmd {
 	_ = m.conn.Close()
 	m.down = true
-	switch {
-	case m.exited:
-		return nil
-	case m.id == "":
+	if m.asked != nil {
+		m.asked, m.form.fail = nil, "a conexão caiu antes de a sessão abrir"
+	}
+	if m.open != nil {
 		m.err = errors.New("a conexão caiu antes de a sessão abrir")
 		return tea.Quit
 	}
 	return retryLater()
 }
 
-// resume takes a new connection, if the session is still there. It never opens
-// a session.
+// resume takes a new connection. It never opens a session. With the shown one
+// gone and no card left to turn to, the screen ends.
 func (m *model) resume(r reconnected) tea.Cmd {
+	// Trying again would take the screen of the other version over and over.
+	if version := (*protocol.VersionError)(nil); errors.As(r.err, &version) {
+		m.err = version
+		return tea.Quit
+	}
 	if r.err != nil {
 		m.notice = r.err.Error()
 		return retryLater()
 	}
-	if !slices.ContainsFunc(r.sessions, func(s protocol.SessionInfo) bool { return s.ID == m.id }) {
+	c, was := m.current(), m.sel
+	gone := c != nil && !c.exited && !listed(r.sessions, was)
+	if gone && len(r.sessions) == 0 &&
+		!slices.ContainsFunc(m.cards, func(c card) bool { return c.exited }) {
 		_ = r.conn.Close()
 		m.err = errors.New(msgGone)
 		return tea.Quit
 	}
 	m.conn, m.down, m.notice = r.conn, false, ""
-	if m.attached {
-		m.show()
+	if gone {
+		m.held = 0 // there is nobody to release to
+	}
+	m.list(r.sessions)
+	if m.sel == was && m.attached {
+		m.show() // list showed it otherwise
+	}
+	if gone {
+		m.notice = msgGone
+	}
+	if m.screen == screenBack && m.backID != "" { // the preview asked for may be lost
+		m.backID = ""
+		m.backFollow()
 	}
 	m.releaseHeld()
 	m.start()

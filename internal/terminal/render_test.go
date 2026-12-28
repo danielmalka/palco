@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -65,5 +66,25 @@ func TestRenderCutsALongCluster(t *testing.T) {
 	got := Render([]uv.Line{line})[0]
 	if len(got) > 100*64 || !utf8.ValidString(got) || strings.Count(got, "e") != 100 {
 		t.Errorf("%d bytes, valid %v", len(got), utf8.ValidString(got))
+	}
+}
+
+// The ceiling is on the bytes in the JSON of the protocol, where a quote or a
+// backslash takes two.
+func TestRenderCeilingCountsEscapedText(t *testing.T) {
+	line := make(uv.Line, 100)
+	for x := range line {
+		line[x] = uv.Cell{Content: strings.Repeat(`"\`, 32), Width: 1, Link: uv.Link{URL: "https://x.test"}}
+	}
+	lines := make([]uv.Line, 200) // 1.3 MB of text, 2.6 MB of it in JSON
+	for y := range lines {
+		lines[y] = slices.Clone(line)
+	}
+	got := strings.Join(Render(lines), "\n")
+	if strings.Contains(got, "\x1b]8;") {
+		t.Error("the links stayed past the ceiling")
+	}
+	if n := strings.Count(got, `"`); n != 200*100*32 {
+		t.Errorf("%d quotes", n)
 	}
 }

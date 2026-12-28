@@ -24,7 +24,7 @@ func pipe(t *testing.T) (net.Conn, *Conn) {
 func TestRecv(t *testing.T) {
 	raw, c := pipe(t)
 	go func() {
-		_, _ = raw.Write([]byte("nonsense\n" + `{"type":"hello","protocol":1,"future":true}` + "\n"))
+		_, _ = raw.Write([]byte("nonsense\n" + `{"type":"hello","protocol":2,"future":true}` + "\n"))
 		_, _ = raw.Write([]byte(strings.Repeat("a", MaxMessage+1) + "\n"))
 	}()
 	if _, err := c.Recv(); !errors.Is(err, ErrMalformed) {

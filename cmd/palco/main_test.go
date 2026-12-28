@@ -128,12 +128,12 @@ type window struct {
 // run starts palco in dir. A mute outer terminal answers no query.
 func run(t *testing.T, dir string, mute bool, args ...string) *window {
 	t.Helper()
-	w := &window{t: t, cmd: exec.Command(os.Args[0], args...), done: make(chan struct{}), outer: cvtterm.New(terminal.Size{Cols: 100, Rows: 30})}
+	w := &window{t: t, cmd: exec.Command(os.Args[0], args...), done: make(chan struct{}), outer: cvtterm.New(terminal.Size{Cols: 120, Rows: 30})}
 	w.outer.SetColors(rgb(0x40, 0x50, 0x60), rgb(0x10, 0x20, 0x30))
 	w.cmd.Dir = dir
 	w.cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 	var err error
-	if w.pty, err = pty.StartWithSize(w.cmd, &pty.Winsize{Cols: 100, Rows: 30}); err != nil {
+	if w.pty, err = pty.StartWithSize(w.cmd, &pty.Winsize{Cols: 120, Rows: 30}); err != nil {
 		t.Fatal(err)
 	}
 	read := make(chan struct{})
@@ -266,8 +266,8 @@ func TestScreenEndToEnd(t *testing.T) {
 		trap 'stty size > size' WINCH; stty size > size; printf '\r\nREADY'
 		exec 3<&0; cat <&3 >> in & while :; do wait; done`)
 	w.see("READY")
-	w.see("palco")
-	file(t, filepath.Join(home, "size"), "30 76\n")
+	w.see("Palco")
+	file(t, filepath.Join(home, "size"), "25 85\n")
 	file(t, filepath.Join(home, "mark"), "from the window\n")
 	colors, err := os.ReadFile(filepath.Join(home, "colors"))
 	if err != nil || !strings.Contains(string(colors), "rgb:1010/2020/3030") || !strings.Contains(string(colors), "rgb:4040/5050/6060") {
@@ -275,16 +275,16 @@ func TestScreenEndToEnd(t *testing.T) {
 	}
 
 	f := w.frame()
-	want := uv.NewScreenBuffer(76, 1)
+	want := uv.NewScreenBuffer(85, 1)
 	uv.NewStyledString(line).Draw(want, want.Bounds())
-	got := uv.NewScreenBuffer(100, 1)
-	uv.NewStyledString(f.Lines[0]).Draw(got, got.Bounds())
-	for x := range 76 {
-		if a, b := got.CellAt(24+x, 0), want.CellAt(x, 0); !a.Equal(b) {
+	got := uv.NewScreenBuffer(120, 1)
+	uv.NewStyledString(f.Lines[4]).Draw(got, got.Bounds())
+	for x := range 85 {
+		if a, b := got.CellAt(35+x, 0), want.CellAt(x, 0); !a.Equal(b) {
 			t.Errorf("column %d: %+v, want %+v", x, a, b)
 		}
 	}
-	if !f.CursorVisible || f.CursorX != 24+len("READY") || f.CursorY != 1 {
+	if !f.CursorVisible || f.CursorX != 35+len("READY") || f.CursorY != 5 {
 		t.Errorf("cursor %+v", f)
 	}
 
@@ -294,7 +294,7 @@ func TestScreenEndToEnd(t *testing.T) {
 		"\x1b[93;5u", "\x1b[93;5u", // twice: one
 		"\x1b[200~x\ry\x1dq\x1b[201~",
 		"\x1b[<0;10;5M\x1b[<0;10;5m", // over the bar: nothing
-		"\x1b[<0;30;5M\x1b[<32;31;5M\x1b[<0;31;5m\x1b[<64;30;5M",
+		"\x1b[<0;41;9M\x1b[<32;42;9M\x1b[<0;42;9m\x1b[<64;41;9M",
 		"\x1b[O\x1b[I",
 	} {
 		w.typed(typed)
@@ -309,14 +309,14 @@ func TestScreenEndToEnd(t *testing.T) {
 	if err := pty.Setsize(w.pty, &pty.Winsize{Cols: 90, Rows: 20}); err != nil {
 		t.Fatal(err)
 	}
-	file(t, filepath.Join(home, "size"), "20 66\n")
+	file(t, filepath.Join(home, "size"), "15 83\n")
 	for _, cols := range []uint16{10, 90} {
 		if err := pty.Setsize(w.pty, &pty.Winsize{Cols: cols, Rows: 20}); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	file(t, filepath.Join(home, "size"), "20 66\n")
+	file(t, filepath.Join(home, "size"), "15 83\n")
 
 	w.typed("\x1b[93;5uq")
 	w.exit(0)
@@ -337,26 +337,27 @@ func TestSessionsAcrossWindows(t *testing.T) {
 
 	second := run(t, home, false)
 	second.see("HERE")
-	id := liveSessions(t)[0].ID // takes over from second
+	liveSessions(t) // takes over from second
 	second.exit(0)
 	if !strings.Contains(second.text(), "aberto em outra janela") {
 		t.Errorf("replaced: %s", second.text())
 	}
 
-	third := run(t, home, false, "--session", id)
+	third := run(t, home, false)
 	third.see("HERE")
 	third.typed("\r")
 	third.see("terminou: código 3")
 	third.see("BYE")
-	third.typed("q")
+	third.typed("\x1dq")
 	third.exit(0)
 
-	// ctrl+] x ends the session and keeps its last text.
+	// ctrl+] x asks; "Encerrar" ends the session and closes its card.
 	fourth := run(t, home, false, "--", "/bin/sh", "-c", "printf ALIVE; exec sleep 100")
 	fourth.see("ALIVE")
 	fourth.typed("\x1dx")
-	fourth.see("terminou: código 129")
-	fourth.see("ALIVE")
+	fourth.see("Fechar sessão?")
+	fourth.typed("\x1b[C\r")
+	fourth.see("nenhuma sessão")
 	fourth.typed("\x1dq")
 	fourth.exit(0)
 
@@ -406,38 +407,29 @@ func daemonPid(t *testing.T, home string) int {
 	return 0
 }
 
-// The emulator asked for is the one that shows the session, also in the next
-// window.
-func TestEmulatorChoice(t *testing.T) {
-	// Only tuios.dev/vt answers DA1 with these attributes.
-	for name, attributes := range map[string]string{"cvt": "?62;1;22;28c", "tuiosvt": "?62;22c"} {
-		t.Run(name, func(t *testing.T) {
-			home := newHome(t)
-			args := []string{"--emulator", name, "--"}
-			if name == "cvt" {
-				args = []string{"--"} // the default
-			}
-			first := run(t, home, false, append(args, "/bin/sh", "-c",
-				`stty raw -echo; printf '\033[c'; head -c `+strconv.Itoa(len(attributes)+2)+` > t; mv t da
-				printf 'HERE '; head -c 3 > t; mv t typed; printf 'GOT'; exec sleep 100`)...)
-			first.see("HERE")
-			file(t, filepath.Join(home, "da"), "\x1b["+attributes)
-			first.typed("abc")
-			first.see("HERE GOT")
-			file(t, filepath.Join(home, "typed"), "abc")
-			before := first.frame()
-			first.typed("\x1dq")
-			first.exit(0)
+// The session is shown as it was in the next window.
+func TestNextWindowShowsTheSameScreen(t *testing.T) {
+	const attributes = "?62;1;22;28c" // cvt's answer to DA1
+	home := newHome(t)
+	first := run(t, home, false, "--", "/bin/sh", "-c",
+		`stty raw -echo; printf '\033[c'; head -c `+strconv.Itoa(len(attributes)+2)+` > t; mv t da
+		printf 'HERE '; head -c 3 > t; mv t typed; printf 'GOT'; exec sleep 100`)
+	first.see("HERE")
+	file(t, filepath.Join(home, "da"), "\x1b["+attributes)
+	first.typed("abc")
+	first.see("HERE GOT")
+	file(t, filepath.Join(home, "typed"), "abc")
+	before := first.frame()
+	first.typed("\x1dq")
+	first.exit(0)
 
-			again := run(t, home, false)
-			again.see("HERE GOT")
-			if after := again.frame(); !slices.Equal(before.Lines, after.Lines) {
-				t.Errorf("came back as %q, was %q", after.Lines, before.Lines)
-			}
-			again.typed("\x1dq")
-			again.exit(0)
-		})
+	again := run(t, home, false)
+	again.see("HERE GOT")
+	if after := again.frame(); !slices.Equal(before.Lines, after.Lines) {
+		t.Errorf("came back as %q, was %q", after.Lines, before.Lines)
 	}
+	again.typed("\x1dq")
+	again.exit(0)
 }
 
 // Items 1 and 2: failures leave the terminal untouched and say why.
@@ -454,19 +446,24 @@ func TestCommandLineErrors(t *testing.T) {
 		want string
 		code int
 	}{
-		{[]string{"--emulator", "nope", "--", "sh"}, "emulador não registrado: nope", 1},
+		{[]string{"--emulator", "cvt", "--", "sh"}, "opção inválida", 1},
 		{[]string{"--nope"}, "opção inválida", 1},
 		{[]string{"--"}, "falta o comando", 1},
 		{[]string{"sh"}, "use --", 1},
-		{[]string{"--session", "x", "--", "sh"}, "--session", 1},
-		{nil, "nenhuma sessão viva", 0},
-		{[]string{"--session", "nope\x1b[2J"}, "sessão desconhecida: nope?[2J", 1},
+		{[]string{"--session", "x"}, "opção inválida", 1},
+		{[]string{"nope\x1b[2J"}, "use -- antes do comando: nope?[2J", 1},
 	} {
 		out, code := palco(c.args...)
 		if code != c.code || !strings.Contains(out, c.want) || strings.Contains(out, "\x1b") {
 			t.Errorf("%q: exit %d, %q", c.args, code, out)
 		}
 	}
+
+	// With no session the window opens empty.
+	empty := run(t, home, false)
+	empty.see("nenhuma sessão")
+	empty.typed("\x1dq")
+	empty.exit(0)
 
 	w := run(t, home, false, "--", "no-such-program-xyz")
 	w.exit(1)
@@ -483,14 +480,12 @@ func TestCommandLineErrors(t *testing.T) {
 		open.typed("\x1dq")
 		open.exit(0)
 	}
-	out, code := palco()
-	sessions := liveSessions(t)
-	if code != 0 || len(sessions) != 2 {
-		t.Fatalf("exit %d, %q", code, out)
-	}
-	for _, s := range sessions {
-		if !strings.Contains(out, s.ID+"  "+s.Program) {
-			t.Errorf("no %s in %q", s.ID, out)
-		}
+	// Both have a card in the next window.
+	both := run(t, home, false)
+	waitFor(t, "two cards", func() bool { return strings.Count(both.text(), "╭─") == 2 })
+	both.typed("\x1dq")
+	both.exit(0)
+	if n := len(liveSessions(t)); n != 2 {
+		t.Errorf("%d sessions", n)
 	}
 }

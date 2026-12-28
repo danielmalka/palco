@@ -26,7 +26,7 @@ func touch(t *testing.T, path string) {
 func openSlow(t *testing.T, c *screen, home, script string) {
 	t.Helper()
 	m := request(home, `echo $$ > pid; `+script)
-	m.Emulator = "slow"
+	touch(t, filepath.Join(home, "slow"))
 	c.send(m)
 	readFile(t, filepath.Join(home, "pid"))
 }
@@ -176,7 +176,7 @@ func TestReplacedScreenCannotTakeBack(t *testing.T) {
 	spawn(t)
 	waitSocket(t, home)
 	open := request(home, `echo $$ > pid; printf kept; cat`)
-	open.Emulator = "slow"
+	touch(t, filepath.Join(home, "slow"))
 	var lines []byte
 	for _, m := range []protocol.Msg{{Type: protocol.TypeHello}, open, {Type: protocol.TypeHello}} {
 		line, err := json.Marshal(m)
@@ -238,7 +238,7 @@ func TestExitedLeavesOutAFrameTooLarge(t *testing.T) {
 	waitSocket(t, home)
 	c := connect(t)
 	m := request(home, "exit 3")
-	m.Emulator = "huge"
+	touch(t, filepath.Join(home, "huge"))
 	id := c.open(m)
 	if x := c.until(protocol.TypeExited); x.ID != id || x.Code != 3 || x.Frame != nil {
 		t.Fatalf("id %q code %d, frame sent %v", x.ID, x.Code, x.Frame != nil)

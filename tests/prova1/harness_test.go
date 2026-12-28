@@ -31,13 +31,14 @@ import (
 
 const (
 	deadline = 60 * time.Second // generous: a loaded machine is not a failure
-	barWidth = 24               // columns of Palco's bar
+	areaTop  = 4                // tabs, header and their lines
+	chrome   = areaTop + 1      // rows that are not the program's: also the last line
 	prefix   = "\x1d"
 )
 
 var (
 	palcoBin, fakeBin string
-	libs              = []string{"cvt", "tuiosvt"}
+	libs              = []string{"cvt"}
 	emulators         = map[string]func(terminal.Size) terminal.Emulator{"cvt": cvtterm.New, "tuiosvt": tuiosvt.New}
 	outerOf           = map[string]string{"cvt": "tuiosvt", "tuiosvt": "cvt"}
 )
@@ -197,10 +198,10 @@ type window struct {
 	raw   strings.Builder
 }
 
-// start opens fakecli with args in a new window of 100x30.
+// start opens fakecli with args in a new window of 120x30.
 func (p *proof) start(args ...string) *window {
 	p.Helper()
-	return p.run(100, 30, append([]string{"--emulator", p.lib, "--", fakeBin}, args...)...)
+	return p.run(120, 30, append([]string{"--", fakeBin}, args...)...)
 }
 
 func (p *proof) run(cols, rows int, args ...string) *window {
@@ -313,14 +314,23 @@ type grid struct {
 	cols, rows int
 }
 
-// area cuts from lines the program's area, which starts at column skip.
-func area(lines []string, skip, cols, rows int) grid {
-	full := uv.NewScreenBuffer(skip+cols, rows)
+// left is where the program's area starts, past the sidebar and the divider: a
+// window below 112 columns has the rail of icons.
+func left(cols int) int {
+	if cols < 112 {
+		return 7
+	}
+	return 35
+}
+
+// area cuts from lines the cells that start at column skip and row top.
+func area(lines []string, skip, top, cols, rows int) grid {
+	full := uv.NewScreenBuffer(skip+cols, top+rows)
 	uv.NewStyledString(strings.Join(lines, "\n")).Draw(full, full.Bounds())
 	g := grid{uv.NewScreenBuffer(cols, rows), cols, rows}
 	for y := range rows {
 		for x := range cols {
-			if c := full.CellAt(skip+x, y); c != nil && !c.IsZero() {
+			if c := full.CellAt(skip+x, top+y); c != nil && !c.IsZero() {
 				g.buf.SetCell(x, y, c)
 			}
 		}
@@ -352,7 +362,7 @@ func (g grid) text() string {
 }
 
 func (w *window) grid() grid {
-	return area(w.frame().Lines, barWidth, w.cols-barWidth, w.rows)
+	return area(w.frame().Lines, left(w.cols), areaTop, w.cols-left(w.cols), w.rows-chrome)
 }
 
 // emulatorFrame asks the background process for the frame, taking the screen
@@ -366,7 +376,7 @@ func (w *window) emulatorFrame() (terminal.Frame, error) {
 	if len(sessions) != 1 {
 		return terminal.Frame{}, fmt.Errorf("%d sessions", len(sessions))
 	}
-	if err := conn.Send(protocol.Msg{Type: protocol.TypeShow, ID: sessions[0].ID, Cols: w.cols - barWidth, Rows: w.rows}); err != nil {
+	if err := conn.Send(protocol.Msg{Type: protocol.TypeShow, ID: sessions[0].ID, Cols: w.cols - left(w.cols), Rows: w.rows - chrome}); err != nil {
 		return terminal.Frame{}, err
 	}
 	for {
@@ -391,7 +401,7 @@ func (w *window) expect(what string, ok func(grid) bool) {
 		shown := w.grid().text()
 		f, err := w.emulatorFrame()
 		var cause, inner string
-		switch g := area(f.Lines, 0, w.cols-barWidth, w.rows); {
+		switch g := area(f.Lines, 0, 0, w.cols-left(w.cols), w.rows-chrome); {
 		case err != nil:
 			cause = "Palco (sem quadro do emulador: " + err.Error() + ")"
 		case ok(g):

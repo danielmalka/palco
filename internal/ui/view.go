@@ -3,56 +3,60 @@ package ui
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/danielmalka/palco/internal/provider"
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
-// barWidth is the columns of the bar; its last one stays blank.
-const barWidth = 24
-
-// Clean replaces what a terminal could obey or hide, such as control and
-// direction characters, in text that did not come from the screen.
-func Clean(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsGraphic(r) {
-			return r
-		}
-		return '?'
-	}, s)
-}
-
-// View draws the bar beside the frame. Until there is a session to show it
-// leaves the terminal as it was, so that a failure to open changes nothing.
+// View draws the window, as the prototype lays it out: the sidebar, a divider,
+// and on the right the tabs, a line, the header of the session, a line and the
+// program; the last line is the one of the shortcuts. Until the window has
+// something to show it leaves the terminal as it was, so that a failure to open
+// changes nothing.
 func (m *model) View() tea.View {
 	var v tea.View
-	if m.id == "" || !m.attached {
+	if !m.attached || m.open != nil && m.sel == "" {
 		return v
 	}
 	v.AltScreen, v.ReportFocus, v.MouseMode = true, true, tea.MouseModeCellMotion
 
-	bar := m.bar()
-	lines := make([]string, max(0, min(m.height, maxSide)))
+	left := m.left()
+	w := max(0, min(m.width, maxSide+left))
+	h := max(0, min(m.height, maxSide+areaTop+1))
+	g := m.chrome(w, h)
+	c := m.current()
+	// The program's lines go as they came, beside the chrome.
+	raw := m.onCLI() && w > left
+	lines := make([]string, h)
 	for y := range lines {
-		var text, line string
-		if y < len(bar) {
-			text = bar[y]
+		if !raw || y < areaTop || y == h-1 {
+			lines[y] = g.row(y, w)
+			continue
 		}
-		if y < len(m.frame.Lines) {
-			line = m.frame.Lines[y]
+		var line string
+		if i := y - areaTop; i < len(c.frame.Lines) {
+			line = c.frame.Lines[i]
 		}
-		lines[y] = text + strings.Repeat(" ", max(0, barWidth-ansi.StringWidth(text))) + line
+		// A frame of a larger size may still be the last one.
+		if ansi.StringWidth(line) > w-left {
+			line = ansi.Truncate(line, w-left, "")
+		}
+		lines[y] = g.row(y, left) + line
 	}
 	v.Content = strings.Join(lines, "\n")
 
-	x, y := barWidth+m.frame.CursorX, m.frame.CursorY
-	if m.frame.CursorVisible && !m.exited && !m.down && x < m.width && y < m.height {
+	if !m.onCLI() || c.exited || m.down || !c.frame.CursorVisible {
+		return v
+	}
+	x, y := left+c.frame.CursorX, areaTop+c.frame.CursorY
+	if x < m.width && y < m.height-1 {
 		v.Cursor = tea.NewCursor(x, y)
-		v.Cursor.Blink = !m.frame.CursorSteady
-		switch m.frame.CursorShape {
+		v.Cursor.Blink = !c.frame.CursorSteady
+		switch c.frame.CursorShape {
 		case terminal.CursorUnderline:
 			v.Cursor.Shape = tea.CursorUnderline
 		case terminal.CursorBar:
@@ -62,30 +66,98 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// bar is the lines of the bar, the state first so that a short window shows it.
-func (m *model) bar() []string {
-	lines := []string{"palco"}
-	add := func(s string) {
-		lines = append(lines, strings.Split(ansi.Wrap(Clean(s), barWidth-1, ""), "\n")...)
+// chrome is everything Palco draws itself.
+func (m *model) chrome(w, h int) *grid {
+	g := newGrid(w, h)
+	if h == 0 {
+		return g
 	}
+	m.sidebar(g)
+	for y := range h - 1 {
+		g.text(m.side(), y, "│", fg(colDim), 1)
+	}
+	m.right(g, m.left(), w-m.left(), h)
+
+	g.fill(0, h-1, w, 1, colSel)
+	text, st := m.status()
+	g.text(1, h-1, text, st, w-1)
 	switch {
+	case m.confirm != nil:
+		m.drawConfirm(g)
+	case m.help:
+		m.drawHelp(g)
+	}
+	return g
+}
+
+// right draws the tabs and the screen, from column x.
+func (m *model) right(g *grid, x, w, h int) {
+	if w <= 0 {
+		return
+	}
+	tab := func(at int, label string, on bool, do func()) int {
+		st := uv.Style{Fg: colText, Bg: colSel, Attrs: uv.AttrBold}
+		if on {
+			st.Fg, st.Bg = colBase, colBlue
+		}
+		return g.button(at, 0, label, st, do) + 1
+	}
+	back := "Segundo plano"
+	if m.narrow() {
+		back = "Fundo"
+	}
+	at := tab(x+1, "Sessão", m.screen == screenSession, func() { m.screen, m.asked = screenSession, nil })
+	tab(at, back, m.screen == screenBack, m.openBack)
+	rule := strings.Repeat("─", w)
+	g.text(x, 1, rule, fg(colDim), w)
+	c := m.current()
+	switch {
+	case m.screen == screenNew:
+		m.drawNew(g, x, w, h)
+		return
+	case m.screen == screenBack:
+		m.drawBack(g, x, w, h)
+		return
+	case c == nil:
+		m.drawEmpty(g, x, w)
+		return
+	}
+	end := x + w
+	at = g.text(x+1, 2, provider.Symbol(c.kind())+" ", bold(providerColor(c.kind())), end-x-1)
+	at = g.text(at, 2, c.model(), bold(colText), end-at) + 2
+	at = g.text(at, 2, c.project(), fg(colCyan), end-at) + 2
+	symbol, word, color := c.state()
+	g.text(at, 2, symbol+" "+word, fg(color), end-at)
+	g.text(x, 3, rule, fg(colDim), w)
+	// Under a dialog or the shortcuts the program is drawn with the rest.
+	if !m.onCLI() {
+		for i, line := range c.frame.Lines[:min(len(c.frame.Lines), max(0, h-1-areaTop))] {
+			uv.NewStyledString(line).Draw(g.buf, uv.Rect(x, areaTop+i, w, 1))
+		}
+	}
+}
+
+// status is the last line: what the window waits for, or how to see the
+// shortcuts.
+func (m *model) status() (string, uv.Style) {
+	var text string
+	st := fg(colDim)
+	switch c := m.current(); {
 	case m.farewell != "":
-		add(m.farewell)
-	case m.exited:
-		add(fmt.Sprintf("terminou: código %d", m.code))
-		add("q: sair")
+		text = m.farewell
 	case m.down:
-		add("sem conexão, tentando de novo")
-		add("ctrl+] q: sair")
+		text, st = "sem conexão, tentando de novo · ctrl+] q sai", bold(colAmber)
 	case m.prefix:
-		add("q: sair  x: encerrar")
+		text, st = "ctrl+] …  aperte a tecla do atalho (Esc cancela)", bold(colAmber)
+	case c != nil && c.exited && m.screen == screenSession:
+		text = fmt.Sprintf("terminou: código %d · ctrl+] x fecha o card · ctrl+] q sai", c.code)
+	case m.notice != "":
+		return m.notice, bold(colAmber)
+	default:
+		return "ctrl+] ?  atalhos", st
 	}
 	if m.notice != "" {
-		add(m.notice)
+		text += " · " + m.notice
 	}
-	lines = append(lines, "")
-	add(m.id)
-	lines = append(lines, "")
-	add(m.program)
-	return lines
+	return text, st
 }

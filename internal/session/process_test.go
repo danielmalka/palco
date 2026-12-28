@@ -143,10 +143,9 @@ func TestBadMessagesLeaveSessionsAlive(t *testing.T) {
 	change("no program", func(m *protocol.Msg) { m.Argv = []string{"no-such-program"} })
 	change("relative dir", func(m *protocol.Msg) { m.Dir = "." })
 	change("missing dir", func(m *protocol.Msg) { m.Dir = filepath.Join(home, "none") })
-	change("unknown emulator", func(m *protocol.Msg) { m.Emulator = "none" })
 	change("bad color", func(m *protocol.Msg) { m.Fg = "red" })
 	bad["unknown type"] = protocol.Msg{Type: "none"}
-	for _, kind := range []string{protocol.TypeShow, protocol.TypeClose, protocol.TypeKey} {
+	for _, kind := range []string{protocol.TypeShow, protocol.TypeClose, protocol.TypeKey, protocol.TypeBackground, protocol.TypePeek} {
 		bad["unknown id "+kind] = protocol.Msg{Type: kind, ID: "none", Cols: 80, Rows: 24}
 	}
 	bad["key without key"] = protocol.Msg{Type: protocol.TypeKey, ID: id}
@@ -170,7 +169,7 @@ func TestBadMessagesLeaveSessionsAlive(t *testing.T) {
 		reply, err := bufio.NewReader(nc).ReadString('\n')
 		want := `"type":"error"`
 		if name == "protocol" { // the screen decides what to do
-			want = `"protocol":1`
+			want = `"protocol":2`
 			c.until(protocol.TypeReplaced)
 		}
 		if !strings.Contains(reply, want) {

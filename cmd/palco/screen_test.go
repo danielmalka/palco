@@ -39,7 +39,7 @@ func panicking() {
 	if err != nil || len(sessions) != 1 {
 		os.Exit(3)
 	}
-	_, err = ui.Run(ui.Config{Conn: panicLink{conn}, ID: sessions[0].ID, Program: sessions[0].Program})
+	_, err = ui.Run(ui.Config{Conn: panicLink{conn}, Sessions: sessions})
 	if err != nil {
 		os.Exit(1)
 	}
@@ -89,7 +89,7 @@ func TestCursorShapeEndToEnd(t *testing.T) {
 	}
 	w.typed("a")
 	w.see("terminou")
-	w.typed("q")
+	w.typed("\x1dq")
 	w.exit(0)
 }
 
@@ -102,8 +102,10 @@ func TestJoinedEmojiKeepsTheRow(t *testing.T) {
 		t.Errorf("the last column was cut: %q", out)
 	}
 	w.typed("\x1dx")
-	w.see("terminou")
-	w.typed("q")
+	w.see("Fechar sessão?")
+	w.typed("\x1b[C\r")
+	w.see("nenhuma sessão")
+	w.typed("\x1dq")
 	w.exit(0)
 }
 

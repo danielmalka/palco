@@ -138,8 +138,8 @@ func await(t *testing.T, what string, c <-chan struct{}) {
 	}
 }
 
-// settled checks the end of a session: its last message carries a frame if one
-// was to be had, and nothing reaches the emulator afterwards.
+// settled checks the end of a session: its last message but the list carries a
+// frame if one was to be had, and nothing reaches the emulator afterwards.
 func settled(t *testing.T, srv *server, s *session, e *strict, frame bool) {
 	t.Helper()
 	s.frame()
@@ -148,7 +148,9 @@ func settled(t *testing.T, srv *server, s *session, e *strict, frame bool) {
 	}
 	var last protocol.Msg
 	for len(srv.screen.out) > 0 {
-		last = <-srv.screen.out
+		if m := <-srv.screen.out; m.Type != protocol.TypeSessions {
+			last = m
+		}
 	}
 	if last.Type != protocol.TypeExited || (last.Frame != nil) != frame {
 		t.Errorf("last message %s, frame %v", last.Type, last.Frame != nil)
