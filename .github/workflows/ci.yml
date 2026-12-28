@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new commit cancels the previous run of the same pull request. Each commit on
+# main has its own group, so those runs are never cancelled or dropped.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# One job, no matrix: the repository is private and free minutes are limited.
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOLANGCI_LINT_VERSION: 2.13.2
+      # From golangci-lint-2.13.2-checksums.txt of the upstream release.
+      GOLANGCI_LINT_SHA256: 2277d43b98ec0054280f2ac26b53268bae97682444678a59a657dd565da021d6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.0
+          cache-dependency-path: go.sum # caches modules and build output
+
+      - name: Install golangci-lint
+        run: |
+          name="golangci-lint-$GOLANGCI_LINT_VERSION-linux-amd64"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o "$name.tar.gz" "https://github.com/golangci/golangci-lint/releases/download/v$GOLANGCI_LINT_VERSION/$name.tar.gz"
+          echo "$GOLANGCI_LINT_SHA256  $name.tar.gz" | sha256sum -c -
+          tar -xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: make test
+
+      - name: Build
+        run: make build
