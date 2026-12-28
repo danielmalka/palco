@@ -1,0 +1,252 @@
+// Package cvtterm implements terminal.Emulator on top of charm.land/cvt.
+package cvtterm
+
+import (
+	"bytes"
+	"fmt"
+	"image/color"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"charm.land/cvt"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
+
+	"github.com/danielmalka/palco/internal/terminal"
+)
+
+var pasteCleaner = strings.NewReplacer("\x1b", "", "\u009b", "")
+
+// maxText bounds the printed text remembered to rejoin a cluster split between
+// two writes. A longer cluster stays split.
+const maxText = 128
+
+type emulator struct {
+	vt    *cvt.Emulator
+	title string
+	modes map[ansi.Mode]bool // the modes the CLI has set
+
+	// decoder follows the output like cvt's own parser, to know whether it ends
+	// in printed text; text is the end of that text.
+	decoder *ansi.Parser
+	text    []byte
+
+	// During synchronized output cvt.Emulator.CursorPosition is stale, and
+	// cursor is the live one, unless an alternate screen switch lost it.
+	lost    bool
+	cursor  uv.Position
+	partial []byte // an unfinished rune, not yet given to cvt
+}
+
+// New returns an emulator of the given size.
+func New(size terminal.Size) terminal.Emulator {
+	e := &emulator{vt: cvt.NewEmulator(size.Cols, size.Rows), modes: map[ansi.Mode]bool{}, decoder: ansi.NewParser()}
+	reset := func() { e.text = e.text[:0] }
+	e.decoder.SetHandler(ansi.Handler{
+		Print: func(r rune) {
+			e.text = utf8.AppendRune(e.text, r)
+			e.text = e.text[max(len(e.text)-maxText, 0):]
+		},
+		Execute:   func(byte) { reset() },
+		HandleCsi: func(ansi.Cmd, ansi.Params) { reset() },
+		HandleEsc: func(ansi.Cmd) { reset() },
+		HandleDcs: func(ansi.Cmd, ansi.Params, []byte) { reset() },
+		HandleOsc: func(int, []byte) { reset() },
+		HandleApc: func([]byte) { reset() },
+		HandlePm:  func([]byte) { reset() },
+		HandleSos: func([]byte) { reset() },
+	})
+	e.vt.SetCallbacks(cvt.Callbacks{
+		Title:       func(title string) { e.title = title },
+		EnableMode:  func(m ansi.Mode) { e.modes[m] = true },
+		DisableMode: func(m ansi.Mode) { e.modes[m] = false },
+
+		CursorPosition: func(_, p uv.Position) { e.cursor, e.lost = p, false },
+		AltScreen:      func(bool) { e.lost = true },
+	})
+	return e
+}
+
+// Write holds back only an unfinished rune, at most 3 bytes: nothing can be
+// asked or shown with it, so no reply waits.
+func (e *emulator) Write(p []byte) (int, error) {
+	data := append(e.partial, p...)
+	end := len(data) - unfinishedRune(data)
+	data, e.partial = data[:end], slices.Clone(data[end:])
+	if len(data) == 0 {
+		return len(p), nil
+	}
+	if _, err := e.vt.Write(e.rejoin(data)); err != nil {
+		return 0, err
+	}
+	for _, c := range data {
+		e.decoder.Advance(c)
+	}
+	return len(p), nil
+}
+
+// unfinishedRune returns how many bytes at the end of p start a rune and do not
+// complete it.
+func unfinishedRune(p []byte) int {
+	for n := 1; n < utf8.UTFMax && n <= len(p); n++ {
+		if utf8.RuneStart(p[len(p)-n]) {
+			if utf8.FullRune(p[len(p)-n:]) {
+				return 0
+			}
+			return n
+		}
+	}
+	return 0
+}
+
+// rejoin repairs a grapheme cluster split between two writes: cvt ends the
+// cluster at the end of each one. If data extends the cluster just printed, it
+// returns data preceded by what erases that cluster and prints it whole.
+func (e *emulator) rejoin(data []byte) []byte {
+	// In these modes, moving back to the cell and printing it again is not safe.
+	if e.modes[ansi.ModeInsertReplace] || e.modes[ansi.ModeOrigin] || e.modes[ansi.ModeLeftRightMargin] {
+		return data
+	}
+	if data[0] < utf8.RuneSelf || e.decoder.State() != parser.GroundState {
+		return data
+	}
+	col, prev, width := e.lastCluster()
+	if prev == "" {
+		return data
+	}
+	cluster, _ := ansi.FirstGraphemeCluster(append([]byte(prev), data...), ansi.GraphemeWidth)
+	if len(cluster) <= len(prev) {
+		return data
+	}
+	// shortcut: a REP after the rejoined cluster repeats it, not cvt's last rune.
+	return fmt.Appendf(nil, "\x1b[%dG\x1b[%dX%s%s", col+1, width, cluster, data[len(cluster)-len(prev):])
+}
+
+// lastCluster finds the cell holding the printed text: left of the cursor, or
+// under it when the line is full and the wrap is pending. When both cells hold
+// it, the wrap may or may not be pending, and neither is taken.
+func (e *emulator) lastCluster() (col int, content string, width int) {
+	p := e.vt.CursorPosition()
+	if e.modes[ansi.ModeSynchronizedOutput] {
+		if e.lost {
+			return 0, "", 0
+		}
+		p = e.cursor
+	}
+	x, y := p.X, p.Y
+	cell := func(x int) (string, int) {
+		// Text reads the live screen, also during synchronized output.
+		s := e.vt.Text(uv.Pos(x, y), uv.Pos(x, y))
+		if s == "" || !bytes.HasSuffix(e.text, []byte(s)) {
+			return "", 0
+		}
+		_, w := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		return s, w
+	}
+	under, uw := cell(x)
+	pending := under != "" && x+uw >= e.vt.Width()
+	var left string
+	var lw int
+	if x > 0 {
+		if s, w := cell(x - 1); x >= w {
+			left, lw = s, w
+		}
+	}
+	switch {
+	case pending && left == "":
+		return x, under, uw
+	case !pending && left != "":
+		return x - lw, left, lw
+	}
+	return 0, "", 0
+}
+
+func (e *emulator) Read(p []byte) (int, error) { return e.vt.Read(p) }
+
+func (e *emulator) SendKey(k terminal.Key) {
+	e.vt.SetScrollOffset(0)
+	// cvt's legacy encoding sends nothing for a repeated key without text, such
+	// as a held arrow.
+	// shortcut: under the kitty protocol such a repeat is reported as a press;
+	// forward IsRepeat once cvt encodes it in both modes.
+	e.vt.SendKey(uv.KeyPressEvent{
+		Code:        k.Code,
+		ShiftedCode: k.ShiftedCode,
+		BaseCode:    k.BaseCode,
+		Mod:         uv.KeyMod(k.Mod),
+		Text:        k.Text,
+		IsRepeat:    k.IsRepeat && k.Text != "",
+	})
+}
+
+func (e *emulator) Paste(text string) {
+	e.vt.SetScrollOffset(0)
+	// Without ESC and the 8-bit CSI, pasted text cannot end the bracketed paste.
+	e.vt.Paste(pasteCleaner.Replace(strings.ToValidUTF8(text, "")))
+}
+
+func (e *emulator) SendMouse(m terminal.Mouse) {
+	mouse := uv.Mouse{X: m.X, Y: m.Y, Button: uv.MouseButton(m.Button), Mod: uv.KeyMod(m.Mod)}
+	switch m.Kind {
+	case terminal.MousePress:
+		e.vt.SendMouse(uv.MouseClickEvent(mouse))
+	case terminal.MouseRelease:
+		e.vt.SendMouse(uv.MouseReleaseEvent(mouse))
+	case terminal.MouseMotion:
+		e.vt.SendMouse(uv.MouseMotionEvent(mouse))
+	case terminal.MouseWheel:
+		e.vt.SendMouse(uv.MouseWheelEvent(mouse))
+	}
+}
+
+func (e *emulator) Focus(focused bool) {
+	if focused {
+		e.vt.Focus()
+	} else {
+		e.vt.Blur()
+	}
+}
+
+func (e *emulator) Resize(size terminal.Size) { e.vt.Resize(size.Cols, size.Rows) }
+
+// SetColors sets the outer terminal's colors. They are the defaults, which
+// answer color queries without being painted in the frame.
+func (e *emulator) SetColors(fg, bg color.Color) {
+	e.vt.SetDefaultForegroundColor(fg)
+	e.vt.SetDefaultBackgroundColor(bg)
+}
+
+func (e *emulator) Scroll(delta int) { e.vt.SetScrollOffset(e.vt.ScrollOffset() + delta) }
+
+// Frame draws the view: unlike Render, Draw honors the scroll offset.
+func (e *emulator) Frame() terminal.Frame {
+	cols, rows := e.vt.Width(), e.vt.Height()
+	buf := uv.NewScreenBuffer(cols, rows)
+	e.vt.Draw(buf, uv.Rect(0, 0, cols, rows))
+	lines := make([]string, rows)
+	for y := range lines {
+		lines[y] = buf.Lines[y].Render()
+	}
+	cursor, offset := e.vt.CursorPosition(), e.vt.ScrollOffset()
+	return terminal.Frame{
+		Lines:         lines,
+		CursorX:       cursor.X,
+		CursorY:       cursor.Y,
+		CursorVisible: offset == 0 && !e.vt.CursorHidden(),
+		ScrollOffset:  offset,
+		ScrollLen:     e.vt.ScrollbackLen(),
+	}
+}
+
+func (e *emulator) Title() string { return e.title }
+
+func (e *emulator) WantsMouse() bool {
+	return e.modes[ansi.ModeMouseX10] || e.modes[ansi.ModeMouseNormal] || e.modes[ansi.ModeMouseHighlight] ||
+		e.modes[ansi.ModeMouseButtonEvent] || e.modes[ansi.ModeMouseAnyEvent]
+}
+
+func (e *emulator) AltScreen() bool { return e.vt.IsAltScreen() }
+
+func (e *emulator) Close() error { return e.vt.Close() }
