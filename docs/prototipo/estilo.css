@@ -1,0 +1,25 @@
+/* The page is the terminal window: only what a cell grid can show. */
+:root {
+  --bg: #16171d; --lado: #1e1f27; --sel: #2e3040; --alerta: #3a2c17; --fg: #d5d7e0; --dim: #878ba0;
+  --laranja: #e8926a; --verde: #6fce8a; --amarelo: #e9c46a; --vermelho: #f07178;
+  --azul: #7aa2f7; --ciano: #5fd0c5; --roxo: #bb9af7;
+  --addbg: #163824; --delbg: #43202a; --perigobg: #4a1d24; --cod: #23252f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); }
+#term { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.2; color: var(--fg); white-space: pre; width: max-content; user-select: none; outline: none; }
+#term div { height: 1.2em; display: flex; }
+#term span { display: inline-block; height: 1.2em; overflow: hidden; flex: none; }
+
+.f-dim { color: var(--dim); } .f-laranja { color: var(--laranja); } .f-verde { color: var(--verde); }
+.f-amarelo { color: var(--amarelo); } .f-vermelho { color: var(--vermelho); } .f-azul { color: var(--azul); }
+.f-ciano { color: var(--ciano); } .f-roxo { color: var(--roxo); } .f-inv { color: var(--bg); }
+.b-lado { background: var(--lado); } .b-sel { background: var(--sel); } .b-alerta { background: var(--alerta); }
+.b-add { background: var(--addbg); } .b-del { background: var(--delbg); } .b-perigo { background: var(--perigobg); }
+.b-cod { background: var(--cod); } .b-amarelo { background: var(--amarelo); } .b-vermelho { background: var(--vermelho); }
+.b-azul { background: var(--azul); }
+.neg { font-weight: bold; } .sub { text-decoration: underline; }
+.pisca { animation: pisca 1.2s steps(1) infinite; }
+.parado .pisca { animation: none; }
+@keyframes pisca { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pisca { animation: none; } }
