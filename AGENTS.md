@@ -1,6 +1,6 @@
 # palco
 
-Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase atual: descoberta e PRD, sem código.
+Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase atual: PRD-001 aprovado, prova 1 em construção.
 
 ## Decisões do dono
 
@@ -30,6 +30,11 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-27: tela em Bubble Tea v2. Se a prova técnica 1 falhar sobre ela, a escolha volta ao dono.
 - 2026-12-27: o terminal embutido sai de uma prova técnica com `charm.land/cvt` (preferência inicial) e `tuios.dev/vt`, no primeiro passo da construção. Detalhes em `docs/tecnologia.md`.
 - 2026-12-27: enquanto o repositório não tiver CI, a sessão pode fazer o merge das PRs sem perguntar. PR com código continua exigindo QA e revisão aprovados.
+- 2026-12-27: um único processo em segundo plano guarda todas as sessões; a janela só mostra a tela e envia as teclas.
+- 2026-12-27: uma janela por vez. A nova assume e a antiga mostra "aberto em outra janela".
+- 2026-12-27: se a versão nova do Palco não falar com o processo antigo, ela avisa e o dono escolhe quando encerrar as sessões. O Palco nunca as encerra sozinho.
+- 2026-12-27: na prova 1, o dono testa à mão a `cvt`; a `tuios.dev/vt` só se a `cvt` falhar. O teste automático cobre as duas.
+- 2026-12-27: na prova 2, o dono faz o login das CLIs numa pasta isolada. Nenhuma credencial é copiada.
 - Repositório privado no início.
 
 ## Dev Harness
