@@ -265,6 +265,28 @@ func TestTypingAfterAChange(t *testing.T) {
 	}
 }
 
+// A shown session that leaves while a screen of Palco is in front drops nothing
+// of what is typed there.
+func TestNoPauseAwayFromTheProgram(t *testing.T) {
+	clock(t)
+	rest := []protocol.SessionInfo{three[0], three[2]}
+	for name, open := range map[string]func(m *model){
+		"form": func(m *model) { m.openNew(); m.form.kind, m.form.field = len(kinds)-1, fieldCommand },
+		"back": func(m *model) { m.openBack() },
+	} {
+		m, _ := window(t, 140, 40, three...)
+		open(m)
+		m.from(protocol.Msg{Type: protocol.TypeSessions, Sessions: rest})
+		if m.sel == "new" || m.holding() {
+			t.Errorf("%s: shown %s, holding %v", name, m.sel, m.holding())
+		}
+		m.Update(tea.PasteMsg{Content: "vim"})
+		if name == "form" && !strings.Contains(m.form.command, "vim") {
+			t.Errorf("the paste was dropped: %q", m.form.command)
+		}
+	}
+}
+
 // The Enter that sends the form is held too, the pause counted from the answer.
 func TestHeldEnterOnTheForm(t *testing.T) {
 	pass := clock(t)

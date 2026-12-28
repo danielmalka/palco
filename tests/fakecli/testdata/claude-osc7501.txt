@@ -1,0 +1,8 @@
+]7501;?\
+]7501;state=idle:app=claude-code\
+]7501;state=working:app=claude-code:progress=33:msg=RXhhbXBsZSBzZW50ZW5jZQ==\
+]7501;state=blocked:app=claude-code:kind=permission:progress=33:msg=YXBwcm92ZSBCYXNoOiB0b3VjaCBleGFtcGxlLnR4dA==\
+]7501;state=working:app=claude-code:id=abc123:title=RXhhbXBsZSBiYWNrZ3JvdW5kIHRhc2s=\
+]7501;state=clear:id=abc123\
+]7501;state=done:app=claude-code\
+]7501;state=clear\

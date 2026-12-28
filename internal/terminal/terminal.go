@@ -58,6 +58,13 @@ type Mouse struct {
 	X, Y, Mod int
 }
 
+// Status is what the program reports about itself. The zero value means that
+// nothing is known.
+type Status struct {
+	State string // working, idle, done, blocked, error or empty
+	Busy  bool   // something of the program is working or blocked
+}
+
 // Emulator is a terminal emulator. The caller serializes every method but Read,
 // which runs in another goroutine and must not need the same lock: SendKey,
 // Paste and the replies sent by Write block until someone reads them.
@@ -73,6 +80,7 @@ type Emulator interface {
 	Scroll(delta int) // positive = older lines
 	Frame() Frame
 	Title() string // raw, not sanitised
+	Status() Status
 	WantsMouse() bool
 	AltScreen() bool
 	Close() error

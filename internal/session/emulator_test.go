@@ -107,6 +107,7 @@ func (e *strict) SetColors(_, _ color.Color)  { defer e.enter("SetColors")() }
 func (e *strict) Scroll(int)                  { defer e.enter("Scroll")() }
 func (e *strict) Frame() terminal.Frame       { defer e.enter("Frame")(); return terminal.Frame{} }
 func (e *strict) Title() string               { defer e.enter("Title")(); return "" }
+func (e *strict) Status() terminal.Status     { defer e.enter("Status")(); return terminal.Status{} }
 func (e *strict) WantsMouse() bool            { defer e.enter("WantsMouse")(); return false }
 func (e *strict) AltScreen() bool             { defer e.enter("AltScreen")(); return false }
 

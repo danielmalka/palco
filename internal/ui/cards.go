@@ -29,8 +29,7 @@ const (
 // card is a session in the sidebar. An ended one stays until the owner closes it.
 type card struct {
 	protocol.SessionInfo
-	phrase  string // the topic, when a program tells it; none does yet
-	closing bool   // ended from the dialog: the card leaves with the program
+	closing bool // ended from the dialog: the card leaves with the program
 	exited  bool
 	code    int
 	frame   terminal.Frame // the last one received
@@ -48,15 +47,39 @@ func (c *card) model() string {
 	return "modelo: " + noData
 }
 
+// needs reports that the program waits for the owner.
+func (c *card) needs() bool { return !c.exited && c.State == "blocked" }
+
+// calm reports that closing the session loses no work, as far as it told. Only
+// Claude Code is believed: in a shell any output can fake a report, and the
+// "done" of Codex does not mean that nothing runs.
+func (c *card) calm() bool {
+	return c.kind() == provider.Claude && !c.exited && !c.Busy && (c.State == "idle" || c.State == "done")
+}
+
 // state is the symbol, word and color of the state; each has its own symbol.
 func (c *card) state() (string, string, color.Color) {
 	switch {
-	case !c.exited:
-		return "?", noData, colDim
-	case c.code == 0:
+	case c.exited && c.code == 0, !c.exited && c.State == "done":
 		return "✓", "terminou", colGreen
+	case c.exited, c.State == "error":
+		return "✗", "erro", colRed
+	case c.State == "blocked":
+		return "!", "PRECISA DE VOCÊ", colAmber
+	case c.State == "working":
+		return "⠿", "trabalhando", colBlue
+	case c.State == "idle":
+		return "○", "ocioso", colDim
 	}
-	return "✗", "erro", colRed
+	return "?", noData, colDim
+}
+
+// blink is the style of the mark of a card that needs the owner.
+func (m *model) blink(c *card, st uv.Style) uv.Style {
+	if c.needs() && m.faded {
+		st.Fg = colFaded
+	}
+	return st
 }
 
 // twoLines breaks s at words into at most two lines; the second is cut.
@@ -69,10 +92,10 @@ func twoLines(s string, width int) []string {
 }
 
 func (c *card) phraseLines() []string {
-	if c.phrase == "" {
+	if c.Topic == "" {
 		return []string{noData}
 	}
-	return twoLines(c.phrase, textWidth)
+	return twoLines(c.Topic, textWidth)
 }
 
 func (c *card) height() int { return 5 + len(c.phraseLines()) }
@@ -190,22 +213,30 @@ func (m *model) drawIcon(g *grid, c *card, y int) {
 	if c.ID == m.sel {
 		g.fill(0, y, railWidth, 2, colSel)
 		g.text(0, y, "❯", bold(colBlue), 1)
+	} else if c.needs() {
+		g.fill(0, y, railWidth, 2, colAlert)
 	}
 	g.text(1, y, provider.Symbol(c.kind()), bold(providerColor(c.kind())), 1)
 	symbol, _, color := c.state()
-	g.text(3, y, symbol, bold(color), 1)
+	g.text(3, y, symbol, m.blink(c, bold(color)), 1)
 	g.text(1, y+1, "--", fg(colDim), 2)
 	g.click(0, y, railWidth, 2, func() { m.visit(id) })
 }
 
 func (m *model) drawCard(g *grid, c *card, y int) {
 	h, id, line := c.height(), c.ID, y+1
-	bg, border := colSide, colDim
+	bg, edge := colSide, fg(colDim)
+	if c.needs() {
+		bg, edge = colAlert, bold(colAmber)
+	}
 	if c.ID == m.sel {
-		bg, border = colSel, colBlue
+		bg = colSel
+		if !c.needs() {
+			edge = fg(colBlue)
+		}
 	}
 	g.fill(1, y, cardWidth, h, bg)
-	g.box(1, y, cardWidth, h, fg(border))
+	g.box(1, y, cardWidth, h, edge)
 	g.text(3, y, " "+c.project()+" ", fg(colDim), cardWidth-4)
 	// A mark besides the color tells which card is shown.
 	if c.ID == m.sel {
@@ -220,14 +251,14 @@ func (m *model) drawCard(g *grid, c *card, y int) {
 	g.text(cardWidth-1, line, "×", fg(colDim), 1)
 	for i, text := range c.phraseLines() {
 		st := fg(colText)
-		if c.phrase == "" {
+		if c.Topic == "" {
 			st = fg(colDim)
 		}
 		g.text(2, y+2+i, text, st, textWidth)
 	}
 	g.text(2, y+h-3, "contexto: "+noData, fg(colDim), textWidth)
 	symbol, word, color := c.state()
-	g.text(2, y+h-2, symbol+" "+word, bold(color), textWidth)
+	g.text(2, y+h-2, symbol+" "+word, m.blink(c, bold(color)), textWidth)
 	g.click(1, y, cardWidth, h, func() { m.visit(id) })
 	g.click(cardWidth-2, line, 3, 1, func() { m.closeCard(id) })
 }

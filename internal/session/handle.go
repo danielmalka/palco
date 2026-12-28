@@ -84,6 +84,7 @@ func (srv *server) list() protocol.Msg {
 	for _, s := range srv.sessions {
 		m.Sessions = append(m.Sessions, protocol.SessionInfo{
 			ID: s.id, Program: s.program, Dir: s.dir, Path: s.path, Started: s.started, Background: s.background,
+			State: s.report.State, Busy: s.report.Busy, Topic: s.report.topic,
 		})
 	}
 	return m
@@ -93,6 +94,17 @@ func (srv *server) list() protocol.Msg {
 func (srv *server) notify() {
 	if srv.screen != nil {
 		srv.screen.push(srv.list())
+	}
+}
+
+// reported keeps what s says about itself. The list that carries it is built
+// when it can be sent, so a program that changes it without pause fills no queue.
+func (srv *server) reported(s *session, r report) {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	s.report = r
+	if srv.screen != nil && srv.sessions[s.id] == s {
+		srv.screen.relist()
 	}
 }
 

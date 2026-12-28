@@ -327,7 +327,7 @@ func TestStatusLine(t *testing.T) {
 // A topic takes two lines at most; the second is cut.
 func TestPhraseWrap(t *testing.T) {
 	m, _ := window(t, 140, 40, three...)
-	m.cards[0].phrase = "publicando a central de ajuda com a busca nova e mais um bocado de texto que sobra"
+	m.cards[0].Topic = "publicando a central de ajuda com a busca nova e mais um bocado de texto que sobra"
 	side := rowsOf(m)
 	for y, want := range map[int]string{
 		4: " │publicando a central de ajuda │",

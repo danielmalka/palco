@@ -116,7 +116,7 @@ func (m *model) drawBack(g *grid, x, w, h int) {
 		if w >= 60 {
 			room = w - 40
 			symbol, word, color := c.state()
-			g.text(x+w-30, y, symbol+" "+word, fg(color), 20)
+			g.text(x+w-30, y, symbol+" "+strings.ToLower(word), fg(color), 20)
 			g.text(x+w-9, y, age(c.Started), fg(colDim), 9)
 		}
 		g.text(x+6, y, c.project()+" · "+c.model(), bold(colText), room)

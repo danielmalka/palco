@@ -23,6 +23,8 @@ var (
 	colBlue   = rgb(0x7aa2f7)
 	colCyan   = rgb(0x5fd0c5)
 	colPurple = rgb(0xbb9af7)
+	colAlert  = rgb(0x3a2c17) // behind the card that needs the owner
+	colFaded  = rgb(0x66522c) // amber at a quarter over it: the off half of a blink
 )
 
 func rgb(v uint32) color.Color {

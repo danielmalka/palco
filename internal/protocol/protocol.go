@@ -85,7 +85,7 @@ func Clean(s string) string {
 }
 
 // SessionInfo describes a live session. It leaves the arguments out, which may
-// hold typed text, and both strings are cut short when very long.
+// hold typed text, and its strings are cut short when very long.
 type SessionInfo struct {
 	ID      string `json:"id"`
 	Program string `json:"program"`
@@ -97,6 +97,11 @@ type SessionInfo struct {
 	// opened before it.
 	Started    int64 `json:"started"`
 	Background bool  `json:"background,omitempty"`
+	// What the program reports: working, idle, done, blocked or error, empty
+	// when unknown.
+	State string `json:"state,omitempty"`
+	Busy  bool   `json:"busy,omitempty"` // something of it is working or blocked
+	Topic string `json:"topic,omitempty"`
 }
 
 // Msg is any message; Type says which fields are meaningful. Unknown fields are

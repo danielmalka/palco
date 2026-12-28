@@ -37,12 +37,14 @@ func (m *model) drop(code rune) bool {
 }
 
 // unasked runs what an event of the connection does, and starts the pause if it
-// changed what the keys would act on.
+// changed what the keys would act on. Another session being shown matters only
+// where the program is, or came to be, in front: what is typed in a screen of
+// Palco is not meant for it.
 func (m *model) unasked(do func() tea.Cmd) tea.Cmd {
-	sel, screen, back := m.sel, m.screen, m.backID
+	sel, screen, back, front := m.sel, m.screen, m.backID, m.onCLI()
 	cmd := do()
-	if sel != "" && m.sel != sel ||
-		screen == screenNew && m.screen != screen ||
+	moved := sel != "" && m.sel != sel || screen == screenNew && m.screen != screen
+	if moved && (front || m.onCLI()) ||
 		m.screen == screenBack && back != "" && m.backID != back {
 		m.quietUntil = now().Add(quiet)
 	}

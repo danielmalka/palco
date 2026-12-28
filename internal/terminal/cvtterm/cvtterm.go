@@ -39,6 +39,8 @@ type emulator struct {
 	lost    bool
 	cursor  uv.Position
 	partial []byte // an unfinished rune, not yet given to cvt
+
+	status status
 }
 
 // New returns an emulator of the given size.
@@ -49,6 +51,7 @@ func New(size terminal.Size) terminal.Emulator {
 	// Consumed here, an oversized link is never stored.
 	e.vt.RegisterOscHandler(8, terminal.LinkTooLong)
 	withoutUnknownModes(e.vt)
+	e.status.watch(e.vt)
 	reset := func() { e.text = e.text[:0] }
 	e.decoder.SetHandler(ansi.Handler{
 		Print: func(r rune) {

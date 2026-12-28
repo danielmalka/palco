@@ -23,14 +23,21 @@ type button struct {
 	do    func()
 }
 
+// A calm session is closed without asking.
 func (m *model) ask(id string, back bool) {
 	m.releaseHeld()
 	m.confirm, m.help = &confirm{id: id, back: back}, false
 	if back {
 		m.confirm.focus = 1 // "Cancelar": two Enters must not end a session
 	}
-	if c := m.target(); c != nil {
-		m.confirm.name = provider.Symbol(c.kind()) + " " + c.project()
+	c := m.target()
+	if c == nil {
+		return
+	}
+	m.confirm.name = provider.Symbol(c.kind()) + " " + c.project()
+	if c.calm() {
+		m.end(id)
+		m.closeConfirm() // also holds the key that asked
 	}
 }
 
@@ -39,6 +46,15 @@ func (m *model) closeConfirm() {
 		m.backEnd = false // the focus goes back to the list
 	}
 	m.confirm, m.closed = nil, true
+}
+
+// end ends a session; its card leaves with the program.
+func (m *model) end(id string) {
+	// A close that cannot leave must not take the card later.
+	if i := m.index(id); i >= 0 && !m.down {
+		m.cards[i].closing = true
+	}
+	m.send(protocol.Msg{Type: protocol.TypeClose, ID: id})
 }
 
 // target is the card the dialog is about, nil once it ended or moved.
@@ -60,13 +76,7 @@ func (m *model) target() *card {
 func (m *model) options() []button {
 	id := m.confirm.id
 	options := []button{
-		{"Encerrar", func() {
-			// A close that cannot leave must not take the card later.
-			if i := m.index(id); i >= 0 && !m.down {
-				m.cards[i].closing = true
-			}
-			m.send(protocol.Msg{Type: protocol.TypeClose, ID: id})
-		}},
+		{"Encerrar", func() { m.end(id) }},
 		{"Cancelar", func() {}},
 	}
 	if !m.confirm.back {

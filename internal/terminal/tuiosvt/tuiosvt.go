@@ -106,6 +106,9 @@ func (e *emulator) Write(p []byte) (int, error) {
 	return cut + n, err
 }
 
+// Status knows nothing: only the adapter Palco runs reads reports.
+func (e *emulator) Status() terminal.Status { return terminal.Status{} }
+
 func (e *emulator) Read(p []byte) (int, error) { return e.in.Read(p) }
 
 func (e *emulator) SendKey(k terminal.Key) {
