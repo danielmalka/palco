@@ -20,6 +20,9 @@ const (
 	dialEvery   = 10 * time.Millisecond
 )
 
+// peerUID is the only user either end of the socket talks to.
+var peerUID = os.Getuid()
+
 // stateDir prepares ~/.palco.
 func stateDir() (string, error) {
 	home, err := os.UserHomeDir()
@@ -47,6 +50,12 @@ func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
 	for end := time.Now().Add(connectWait); ; time.Sleep(dialEvery) {
 		nc, err := net.Dial("unix", socketPath(dir))
 		if err == nil {
+			// Before anything is sent: hello is followed by the environment and
+			// by what is typed.
+			if err := platform.CheckPeer(nc, peerUID); err != nil {
+				_ = nc.Close()
+				return nil, nil, fmt.Errorf("connect to the background process: %w", err)
+			}
 			conn := protocol.NewConn(nc)
 			var sessions []protocol.SessionInfo
 			sessions, err = hello(conn)

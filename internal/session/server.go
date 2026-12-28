@@ -89,6 +89,10 @@ func (srv *server) accept() {
 			time.Sleep(100 * time.Millisecond) // such as too many open files
 			continue
 		}
+		if platform.CheckPeer(nc, peerUID) != nil {
+			_ = nc.Close()
+			continue
+		}
 		c := newClient(protocol.NewConn(nc))
 		srv.mu.Lock()
 		if srv.closing {

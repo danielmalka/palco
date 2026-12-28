@@ -14,8 +14,13 @@ import (
 // reportWait bounds the wait for a detached process to say whether it started.
 const reportWait = 2 * time.Second
 
-// StartDetached runs a program in its own session, with no terminal and none of
-// the caller's descriptors. The program reports a failed start on its standard
+// detachedEnv is all a detached process takes from the caller's environment,
+// which may hold credentials it would keep for as long as it runs: where to
+// keep its files, the locale that sets character widths, and the Go runtime.
+var detachedEnv = []string{"HOME", "LANG", "LC_ALL", "LC_CTYPE", "RUNEWIDTH_EASTASIAN", "GOGC", "GOMEMLIMIT", "GORACE"}
+
+// StartDetached runs a program in its own session, with no terminal, none of
+// the caller's descriptors and only detachedEnv of its environment. The program reports a failed start on its standard
 // error and calls ReleaseStderr once it has started; the report is returned.
 func StartDetached(path string, args ...string) (string, error) {
 	r, w, err := os.Pipe()
@@ -27,6 +32,12 @@ func StartDetached(path string, args ...string) (string, error) {
 
 	cmd := exec.Command(path, args...)
 	cmd.Dir = "/"
+	cmd.Env = []string{} // nil would hand over the caller's
+	for _, name := range detachedEnv {
+		if value, ok := os.LookupEnv(name); ok {
+			cmd.Env = append(cmd.Env, name+"="+value)
+		}
+	}
 	cmd.Stderr = w
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()

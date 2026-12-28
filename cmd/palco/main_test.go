@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 	if os.Getenv("PALCO_TEST_PANIC") == "1" && len(os.Args) == 1 {
 		panicking()
 	}
-	if os.Getenv("PALCO_TEST_MAIN") == "1" {
+	if os.Getenv("PALCO_TEST_MAIN") == "1" || len(os.Args) == 2 && os.Args[1] == "daemon" {
 		main()
 		os.Exit(0)
 	}

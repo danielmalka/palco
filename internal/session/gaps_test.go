@@ -237,10 +237,8 @@ func TestExitedLeavesOutAFrameTooLarge(t *testing.T) {
 	spawn(t)
 	waitSocket(t, home)
 	c := connect(t)
-	// Three colors in every cell, so that a small screen passes the limit
-	// quickly: the race detector makes a larger one slow.
-	m := request(home, `awk 'BEGIN{for(i=0;i<400;i++){if(i)printf "\n";for(j=0;j<499;j++)printf "\033[4;38;2;%d;%d;200;48;2;%d;%d;200;58;2;%d;%d;200mX",100+i%100,100+j%100,100+j%100,100+i%100,100+i%100,100+j%100}}'; exit 3`)
-	m.Cols, m.Rows = 500, 400
+	m := request(home, "exit 3")
+	m.Emulator = "huge"
 	id := c.open(m)
 	if x := c.until(protocol.TypeExited); x.ID != id || x.Code != 3 || x.Frame != nil {
 		t.Fatalf("id %q code %d, frame sent %v", x.ID, x.Code, x.Frame != nil)

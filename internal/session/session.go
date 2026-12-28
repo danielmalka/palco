@@ -233,6 +233,10 @@ func (s *session) feed() {
 // it is dropped whole and the screen is told.
 const maxQueued = 64 << 20
 
+// pasteMargin is what a paste adds to its text, plus a block read before it and
+// not yet queued.
+const pasteMargin = 64 << 10
+
 // queue holds input for the program, so that a program that reads slowly, or
 // asks something in the middle of a paste, blocks nothing.
 type queue struct {
@@ -264,6 +268,14 @@ func (q *queue) push(p []byte) (overflowed bool) {
 		q.ready.Signal()
 	}
 	return overflowed
+}
+
+// fits reports whether a paste of n bytes will be queued whole. push drops
+// block by block, which would leave only its start or its end.
+func (q *queue) fits(n int) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.data)+n+pasteMargin <= q.max
 }
 
 func (q *queue) pop() ([]byte, bool) {

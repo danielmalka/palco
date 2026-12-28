@@ -60,6 +60,8 @@ func New(size terminal.Size) terminal.Emulator {
 	// opening a file the output names and from placing image cells.
 	e.vt.RegisterApcHandler(func(data []byte) bool { return len(data) > 0 && data[0] == 'G' })
 	e.vt.RegisterDcsHandler('q', func(ansi.Params, []byte) bool { return true })
+	// Consumed here, an oversized link is never stored.
+	e.vt.RegisterOscHandler(8, terminal.LinkTooLong)
 	// Clearing the history (ED 3) returns to the bottom, as in cvt. A full
 	// history that only drops its oldest line does not.
 	e.vt.RegisterCsiHandler('J', func(params ansi.Params) bool {
@@ -251,10 +253,6 @@ func (e *emulator) draw(offset int) terminal.Frame {
 			buf.SetCell(x, y, &cell)
 		}
 	}
-	lines := make([]string, rows)
-	for y := range lines {
-		lines[y] = buf.Lines[y].Render()
-	}
 	cursor := e.vt.CursorPosition()
 	style, steady := e.vt.CursorStyle()
 	shape := terminal.CursorBlock
@@ -265,7 +263,7 @@ func (e *emulator) draw(offset int) terminal.Frame {
 		shape = terminal.CursorBar
 	}
 	return terminal.Frame{
-		Lines:         lines,
+		Lines:         terminal.Render(buf.Lines),
 		CursorX:       cursor.X,
 		CursorY:       cursor.Y,
 		CursorVisible: offset == 0 && !e.vt.IsCursorHidden(),

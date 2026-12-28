@@ -326,9 +326,9 @@ func TestOuterTerminalGone(t *testing.T) {
 // restored.
 func TestOpenTooLarge(t *testing.T) {
 	home := newHome(t)
-	// Each "<" takes six bytes in the message.
+	// Each control byte takes six bytes in the message.
 	for i := range 14 {
-		t.Setenv("BIG"+strconv.Itoa(i), strings.Repeat("<", 120_000))
+		t.Setenv("BIG"+strconv.Itoa(i), strings.Repeat("\x01", 120_000))
 	}
 	w := run(t, home, false, "--", "/bin/sh", "-c", "exit 0")
 	w.exit(1)

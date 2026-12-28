@@ -4,6 +4,7 @@ package protocol
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,16 +104,20 @@ func NewConn(nc net.Conn) *Conn {
 
 // Send writes one message.
 func (c *Conn) Send(m Msg) error {
-	data, err := json.Marshal(m)
-	if err != nil {
+	var line bytes.Buffer
+	enc := json.NewEncoder(&line)
+	// Nothing here goes into HTML, and escaping it takes six bytes for one.
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil {
 		return fmt.Errorf("encode %s: %w", m.Type, err)
 	}
-	if len(data) > MaxMessage {
+	data := line.Bytes() // ends with the newline
+	if len(data) > MaxMessage+1 {
 		return ErrTooLarge
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, err := c.nc.Write(append(data, '\n')); err != nil {
+	if _, err := c.nc.Write(data); err != nil {
 		return fmt.Errorf("send %s: %w", m.Type, err)
 	}
 	return nil

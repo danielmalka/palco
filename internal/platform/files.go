@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -27,11 +28,73 @@ func PrepareDir(path string) error {
 	if !info.IsDir() {
 		return fmt.Errorf("%s is not a directory", path)
 	}
-	if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
-		return fmt.Errorf("%s belongs to another user", path)
+	if err := owned(path, info); err != nil {
+		return err
 	}
 	if info.Mode().Perm() != 0o700 {
-		return os.Chmod(path, 0o700)
+		if err := os.Chmod(path, 0o700); err != nil {
+			return err
+		}
+	}
+	// What someone else planted while the directory was open to them is neither
+	// used nor followed.
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // such as a socket just removed
+		}
+		if err != nil {
+			return err
+		}
+		name := filepath.Join(path, e.Name())
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a link: remove it", name)
+		}
+		if err := owned(name, info); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ownerUID is the only user whose files are used.
+var ownerUID = func(fs.FileInfo) int { return os.Getuid() }
+
+func owned(path string, info fs.FileInfo) error {
+	if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != ownerUID(info) {
+		return fmt.Errorf("%s belongs to another user", path)
+	}
+	return nil
+}
+
+// CheckPeer reports an error unless the other end of a Unix socket connection
+// runs as uid.
+// shortcut: SO_PEERCRED is Linux only; Windows and macOS need their own.
+func CheckPeer(nc net.Conn, uid int) error {
+	sc, ok := nc.(syscall.Conn)
+	if !ok {
+		return errors.New("the peer of this connection cannot be checked")
+	}
+	raw, err := sc.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var peer *syscall.Ucred
+	var credErr error
+	if err := raw.Control(func(fd uintptr) {
+		peer, credErr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+	}); err != nil {
+		return err
+	}
+	if credErr != nil {
+		return fmt.Errorf("check the peer: %w", credErr)
+	}
+	if int(peer.Uid) != uid {
+		return fmt.Errorf("the other end of the socket belongs to another user (%d)", peer.Uid)
 	}
 	return nil
 }
@@ -39,7 +102,7 @@ func PrepareDir(path string) error {
 // Lock takes an exclusive lock on a file, held until it is closed or the
 // process ends.
 func Lock(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}

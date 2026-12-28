@@ -172,7 +172,7 @@ func (srv *server) act(c *client, s *session, m protocol.Msg) error {
 		}
 		apply = func(e terminal.Emulator) { e.SendKey(*m.Key) }
 	case protocol.TypePaste:
-		apply = func(e terminal.Emulator) { e.Paste(m.Text) }
+		return srv.paste(s, m.Text)
 	case protocol.TypeMouse:
 		ev := m.Mouse
 		if ev == nil || ev.Kind < terminal.MousePress || ev.Kind > terminal.MouseWheel ||
@@ -186,6 +186,22 @@ func (srv *server) act(c *client, s *session, m protocol.Msg) error {
 		apply = func(e terminal.Emulator) { e.Scroll(max(-maxScroll, min(m.Delta, maxScroll))) }
 	}
 	s.with(apply)
+	srv.changed(s)
+	return nil
+}
+
+// paste gives the program the whole text or none of it. The room is checked
+// with the emulator held, so that no reply takes it meanwhile.
+func (srv *server) paste(s *session, text string) error {
+	refused := false
+	s.with(func(e terminal.Emulator) {
+		if refused = !s.in.fits(len(text)); !refused {
+			e.Paste(text)
+		}
+	})
+	if refused {
+		return errors.New("paste refused: the program is not reading its input")
+	}
 	srv.changed(s)
 	return nil
 }

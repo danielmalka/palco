@@ -32,6 +32,13 @@ func (b boom) Write(p []byte) (int, error) {
 }
 
 // slow takes until HOME/release exists to be built, holding its open in flight.
+// huge has a screen over the message limit, which the adapters no longer build.
+type huge struct{ terminal.Emulator }
+
+func (h huge) Frame() terminal.Frame {
+	return terminal.Frame{Lines: []string{strings.Repeat("x", protocol.MaxMessage+1)}}
+}
+
 func slow(s terminal.Size) terminal.Emulator {
 	path := filepath.Join(os.Getenv("HOME"), "release")
 	for end := time.Now().Add(deadline); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
@@ -49,6 +56,7 @@ func TestMain(m *testing.M) {
 		Emulators = map[string]func(terminal.Size) terminal.Emulator{
 			"cvt":  cvtterm.New,
 			"slow": slow,
+			"huge": func(s terminal.Size) terminal.Emulator { return huge{cvtterm.New(s)} },
 			"boom": func(s terminal.Size) terminal.Emulator { return boom{cvtterm.New(s)} },
 		}
 		if err := Run(); err != nil {

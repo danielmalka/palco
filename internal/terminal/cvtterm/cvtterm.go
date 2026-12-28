@@ -46,6 +46,9 @@ func New(size terminal.Size) terminal.Emulator {
 	e := &emulator{vt: cvt.NewEmulator(size.Cols, size.Rows), modes: map[ansi.Mode]bool{}, decoder: ansi.NewParser()}
 	e.vt.SetScrollbackSize(terminal.ScrollbackLines)
 	withoutImages(e.vt)
+	// Consumed here, an oversized link is never stored.
+	e.vt.RegisterOscHandler(8, terminal.LinkTooLong)
+	withoutUnknownModes(e.vt)
 	reset := func() { e.text = e.text[:0] }
 	e.decoder.SetHandler(ansi.Handler{
 		Print: func(r rune) {
@@ -111,6 +114,38 @@ func withoutImages(vt *cvt.Emulator) {
 		reply("\x1b[0n")
 		return true
 	})
+}
+
+// knownModes are the modes cvt v1.1.0 acts on or reports.
+var knownModes = func() map[ansi.Mode]bool {
+	known := map[ansi.Mode]bool{ansi.ModeInsertReplace: true, ansi.ModeLineFeedNewLine: true}
+	for _, n := range []int{1, 6, 7, 9, 25, 66, 69, 80, 1000, 1001, 1002, 1003, 1004, 1006, 1007,
+		1016, 1047, 1048, 1049, 1070, 2004, 2026, 2027, 2031, 2048} {
+		known[ansi.DECMode(n)] = true
+	}
+	return known
+}()
+
+// withoutUnknownModes keeps cvt from storing every mode number the output sets
+// or resets. It marks an unknown one as missing, which cvt then skips.
+func withoutUnknownModes(vt *cvt.Emulator) {
+	for _, private := range []byte{0, '?'} {
+		for _, final := range []byte{'h', 'l'} {
+			vt.RegisterCsiHandler(int(ansi.Command(private, 0, final)), func(params ansi.Params) bool {
+				for i, p := range params {
+					n := p.Param(-1)
+					var mode ansi.Mode = ansi.ANSIMode(n)
+					if private == '?' {
+						mode = ansi.DECMode(n)
+					}
+					if !knownModes[mode] {
+						params[i] = ansi.Param(parser.MissingParam)
+					}
+				}
+				return false // cvt's own handler still runs
+			})
+		}
+	}
 }
 
 // Write holds back only an unfinished rune, at most 3 bytes: nothing can be
@@ -269,10 +304,6 @@ func (e *emulator) Frame() terminal.Frame {
 	cols, rows := e.vt.Width(), e.vt.Height()
 	buf := uv.NewScreenBuffer(cols, rows)
 	e.vt.Draw(buf, uv.Rect(0, 0, cols, rows))
-	lines := make([]string, rows)
-	for y := range lines {
-		lines[y] = buf.Lines[y].Render()
-	}
 	cursor, offset := e.vt.CursorPosition(), e.vt.ScrollOffset()
 	style, blink := e.vt.CursorStyle()
 	shape := terminal.CursorBlock
@@ -283,7 +314,7 @@ func (e *emulator) Frame() terminal.Frame {
 		shape = terminal.CursorBar
 	}
 	return terminal.Frame{
-		Lines:         lines,
+		Lines:         terminal.Render(buf.Lines),
 		CursorX:       cursor.X,
 		CursorY:       cursor.Y,
 		CursorVisible: offset == 0 && !e.vt.CursorHidden(),

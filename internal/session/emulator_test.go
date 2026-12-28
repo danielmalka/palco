@@ -223,8 +223,9 @@ func TestInputOverflowIsReportedOnce(t *testing.T) {
 	s.in.max = 10
 	s.in.mu.Unlock()
 	waitFor(t, "raw mode", exists(filepath.Join(dir, "ready")))
-	paste := func(text string) {
-		if err := srv.act(srv.screen, s, protocol.Msg{Type: protocol.TypePaste, Text: text}); err != nil {
+	// Keys, as a paste that does not fit is refused before the queue.
+	typed := func(text string) {
+		if err := srv.act(srv.screen, s, protocol.Msg{Type: protocol.TypeKey, Key: &terminal.Key{Text: text}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -240,17 +241,17 @@ func TestInputOverflowIsReportedOnce(t *testing.T) {
 		}
 	}
 	big := strings.Repeat("x", 11)
-	paste(big)
+	typed(big)
 	reported()
-	paste(big)  // still the same overflow
-	paste("ok") // returns only after the block before it was handled
+	typed(big)  // still the same overflow
+	typed("ok") // returns only after the block before it was handled
 	if n := len(srv.screen.out); n != 0 {
 		t.Fatalf("%d more reports of one overflow", n)
 	}
 	if got := readFile(t, filepath.Join(dir, "got")); got != "ok" {
 		t.Errorf("program got %q", got)
 	}
-	paste(big)
+	typed(big)
 	reported()
 	if _, ok := s.frame(); !ok {
 		t.Error("the session did not survive")
