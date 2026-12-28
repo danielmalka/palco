@@ -1,6 +1,6 @@
 # palco
 
-Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase atual: PRD-001 aprovado, prova 1 em construção.
+Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase atual: prova 1 concluída; em construção, a janela com os cards e a prova 2.
 
 ## Decisões do dono
 
@@ -28,13 +28,14 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-27: o Palco não apaga histórico sozinho.
 - 2026-12-27: a primeira entrega dá certo se o dono trabalhar duas semanas sem voltar ao herdr.
 - 2026-12-27: tela em Bubble Tea v2. Se a prova técnica 1 falhar sobre ela, a escolha volta ao dono.
-- 2026-12-27: o terminal embutido sai de uma prova técnica com `charm.land/cvt` (preferência inicial) e `tuios.dev/vt`, no primeiro passo da construção. Detalhes em `docs/tecnologia.md`.
 - 2026-12-27: enquanto o repositório não tiver CI, a sessão pode fazer o merge das PRs sem perguntar. PR com código continua exigindo QA e revisão aprovados.
 - 2026-12-27: um único processo em segundo plano guarda todas as sessões; a janela só mostra a tela e envia as teclas.
 - 2026-12-27: uma janela por vez. A nova assume e a antiga mostra "aberto em outra janela".
 - 2026-12-27: se a versão nova do Palco não falar com o processo antigo, ela avisa e o dono escolhe quando encerrar as sessões. O Palco nunca as encerra sozinho.
 - 2026-12-27: na prova 1, o dono testa à mão a `cvt`; a `tuios.dev/vt` só se a `cvt` falhar. O teste automático cobre as duas.
-- 2026-12-27: na prova 2, o dono faz o login das CLIs numa pasta isolada. Nenhuma credencial é copiada.
+- 2026-12-28: na prova 2, as CLIs rodam com o login que o dono já tem (muda a decisão de 2026-12-27, que pedia uma pasta isolada). As escutas entram só por opção na abertura de cada teste. Nenhum arquivo de configuração dele muda e nenhuma credencial é lida ou copiada.
+- 2026-12-28: a prova 1 passou com Claude Code e Codex, no Windows Terminal e no `foot`. O terminal embutido é a `charm.land/cvt`; a `tuios.dev/vt` fica só nos testes.
+- 2026-12-28: o dono não testa cada etapa. O que depende dele se junta em um pedido por entrega; os testes automáticos cobrem o resto.
 - 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
 - Repositório privado no início.
 
