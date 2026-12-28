@@ -70,6 +70,8 @@ A tela usa Bubble Tea v2, já decidido. A prova testa as duas bibliotecas candid
 - `charm.land/cvt`, v1.1.0, de 2026-12-23, Apache-2.0, com exemplo oficial para Bubble Tea;
 - `tuios.dev/vt`, v0.3.3, MIT, com o subpacote `snapshot` para salvar e restaurar a tela.
 
+O dono testa à mão a `charm.land/cvt`; a `tuios.dev/vt`, só se a `cvt` falhar. O teste automático cobre as duas.
+
 Fontes em `docs/tecnologia.md`. As capacidades são declaradas pelos projetos; nada foi executado.
 
 - Passa: pelo menos uma biblioteca passa os 10 itens nas duas CLIs, nos dois terminais.
@@ -203,7 +205,7 @@ O desenho não deve travar o que vem depois. Ele deve evitar:
 
 ### Provas
 
-- A1 Quando a prova 1 roda, então os 10 itens têm resultado passa ou falha por biblioteca, CLI e terminal. [requirement]
+- A1 Quando a prova 1 roda, então os 10 itens têm resultado passa ou falha da `charm.land/cvt`, testada à mão, por CLI e terminal, e da `tuios.dev/vt` pelo teste automático; a `tuios.dev/vt` só é testada à mão se a `cvt` falhar; o item Prefixo é conferido à mão uma vez por terminal, porque a tecla é tratada pela tela do Palco e não pela CLI. [requirement]
 - A2 Quando nenhuma das duas bibliotecas passa os 10 itens, então a construção para e o dono decide. [requirement]
 - A3 Quando a prova 2 termina, então cada célula diz "confirmado em execução" ou "sem dado". [requirement]
 
@@ -256,7 +258,7 @@ O desenho não deve travar o que vem depois. Ele deve evitar:
 - A38 Quando o dono usa o Palco por vários dias, então o histórico antigo continua lá; quando ele apaga o arquivo, o Palco abre sem erro. [requirement]
 - A39 Quando a CLI não informa tarefas, então o card não mostra progresso e a aba Geral não mostra listas de feito e não feito. [requirement]
 - A40 Quando a prova 1 falha sobre o Bubble Tea v2, então a construção para e o dono decide, sem trocar de tecnologia antes. [requirement]
-- A41 Quando as duas bibliotecas passam os 10 itens, então o Palco usa `charm.land/cvt`. [requirement]
+- A41 Quando a `charm.land/cvt` passa os 10 itens no teste à mão, então o Palco usa `charm.land/cvt`. [requirement]
 
 ## Medida de sucesso
 
@@ -294,6 +296,7 @@ O produto é novo. A primeira entrega cria ou atualiza:
 - O histórico guarda também projeto e CLI, para a busca.
 - Sem título próprio da CLI, o histórico grava "sem título".
 - A notificação leva só o projeto e o tipo de pedido, sem o comando.
+- Emenda de 2026-12-28 (D5 do plano, aprovada pelo dono em 2026-12-27): na prova 1, o dono testa à mão a `cvt`; a `tuios.dev/vt`, só se a `cvt` falhar. O teste automático cobre as duas. Muda a seção 2.2, A1 e A41. O A1 também segue a premissa P3 do plano aprovado: o Prefixo é conferido à mão uma vez por terminal.
 
 ### Riscos
 
