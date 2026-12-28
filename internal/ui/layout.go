@@ -14,6 +14,7 @@ const (
 	screenSession screen = iota // the program, or "no session"
 	screenNew
 	screenBack
+	screenOverview
 )
 
 func (m *model) narrow() bool { return m.width < narrowBelow }

@@ -73,6 +73,7 @@ type (
 	colorsTimedOut struct{}
 	retry          struct{}
 	blink          struct{}
+	minute         struct{} // the ages on screen moved on
 )
 
 type model struct {
@@ -84,6 +85,9 @@ type model struct {
 	sel    string // the id of the shown session, empty when none
 	roll   int    // the first card in view
 	hidden []card // the sessions in the background
+
+	activity []protocol.Event // as the background process told, oldest first
+	row      mark             // the chosen row of the overview
 
 	screen  screen
 	help    bool
@@ -108,6 +112,15 @@ type model struct {
 	notice string
 	// What is ignored for a moment, see quiet.go.
 	quietUntil time.Time // everything sent to the program
+	ticking    bool      // a minute timer is on its way
+	clickUntil time.Time // clicks on the program, after one that opened it
+	// For the session of want: the screen it was asked on, what was typed there
+	// since, and that the last event brought it.
+	wantOn     screen
+	queued     []protocol.Msg
+	queueUntil time.Time
+	shut       bool // nothing more is queued
+	arrived    bool
 	keyUntil   time.Time // quietKey only
 	quietKey   rune
 	closed     bool           // the last key closed a dialog or a form
@@ -123,6 +136,10 @@ type model struct {
 
 func newModel(cfg Config) *model {
 	m := &model{conn: cfg.Conn, connect: cfg.Connect, open: cfg.Open, env: cfg.Env, dir: cfg.Dir}
+	// A command is shown at once; without one the window opens on the overview.
+	if cfg.Open == nil {
+		m.screen = screenOverview
+	}
 	m.list(cfg.Sessions)
 	return m
 }
@@ -155,10 +172,16 @@ func retryLater() tea.Cmd {
 // failure recorded ends the screen.
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	m.pickFollow()
+	// The overview and the background show ages, which move by the minute.
+	if !m.ticking && (m.screen == screenOverview || m.screen == screenBack) {
+		m.ticking = true
+		cmd = tea.Batch(cmd, tea.Tick(time.Minute, func(time.Time) tea.Msg { return minute{} }))
+	}
 	switch {
 	case m.err != nil:
 		cmd = tea.Quit
-	case !m.blinking && m.someoneNeeds():
+	case !m.blinking && m.waiting() > 0:
 		m.blinking = true
 		cmd = tea.Batch(cmd, tea.Tick(blinkEvery, func(time.Time) tea.Msg { return blink{} }))
 	}
@@ -186,6 +209,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		m.prefix, m.notice = false, ""
 		switch {
+		case m.awaiting():
+			m.shut = true
 		case m.holding():
 		case m.onCLI():
 			m.input(protocol.Msg{Type: protocol.TypePaste, Text: msg.Content})
@@ -214,14 +239,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 	case reconnected:
 		return m.unasked(func() tea.Cmd { return m.resume(msg) })
+	case minute:
+		m.ticking = false // Update starts another while it is needed
 	case blink:
-		m.blinking, m.faded = false, !m.faded && m.someoneNeeds()
+		m.blinking, m.faded = false, !m.faded && m.waiting() > 0
 	}
 	return nil
-}
-
-func (m *model) someoneNeeds() bool {
-	return slices.ContainsFunc(m.cards, func(c card) bool { return c.needs() })
 }
 
 func (m *model) setColor(dst *string, c color.Color) {
@@ -313,7 +336,10 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeReplaced:
 		m.farewell = msgReplaced
 		return tea.Quit
+	case msg.Type == protocol.TypeError && m.want != "" && msg.ID == m.want:
+		m.want = "" // it will not come
 	case msg.Type == protocol.TypeSessions:
+		m.activity = msg.Activity
 		m.list(msg.Sessions)
 	case msg.Type == protocol.TypeOpened && m.open != nil:
 		m.opened(msg.ID, m.open)
@@ -361,6 +387,7 @@ func (m *model) receive(in incoming) tea.Cmd {
 func (m *model) lost() tea.Cmd {
 	_ = m.conn.Close()
 	m.down = true
+	m.want = "" // and what was typed for it goes too
 	if m.asked != nil {
 		m.asked, m.form.fail = nil, "a conexão caiu antes de a sessão abrir"
 	}

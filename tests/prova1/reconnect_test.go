@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
@@ -38,7 +40,26 @@ func (w *window) shot() shot {
 }
 
 func sameShot(a, b shot) bool {
-	return slices.Equal(a.lines, b.lines) && a.x == b.x && a.y == b.y && a.visible == b.visible && a.shape == b.shape && a.steady == b.steady
+	return slices.EqualFunc(a.lines, b.lines, sameCells) && a.x == b.x && a.y == b.y && a.visible == b.visible && a.shape == b.shape && a.steady == b.steady
+}
+
+// sameCells compares two rows cell by cell. Coming from the overview, the
+// renderer may leave another text color on a blank, which nothing shows.
+func sameCells(a, b string) bool {
+	width := max(ansi.StringWidth(a), ansi.StringWidth(b))
+	x, y := uv.NewScreenBuffer(width, 1), uv.NewScreenBuffer(width, 1)
+	uv.NewStyledString(a).Draw(x, x.Bounds())
+	uv.NewStyledString(b).Draw(y, y.Bounds())
+	for i := range width {
+		p, q := *x.CellAt(i, 0), *y.CellAt(i, 0)
+		if p.Content == " " {
+			p.Style.Fg, q.Style.Fg = nil, nil
+		}
+		if !p.Equal(&q) {
+			return false
+		}
+	}
+	return true
 }
 
 // differ tells where two shots part.
@@ -91,7 +112,7 @@ func TestReconectarParado(t *testing.T) {
 				w := p.start("-paint", lines)
 				bottom, top := w.ends(300)
 				closing(w)
-				again := p.run(120, 30)
+				again := p.reopen(120, 30)
 				bottom2, top2 := again.ends(300)
 				if !sameShot(bottom, bottom2) {
 					p.bad("biblioteca ou Palco", "the end came back different: %s", differ(bottom, bottom2))
@@ -132,7 +153,7 @@ func TestReconectarTrabalhando(t *testing.T) {
 				if got, _ := os.ReadFile(reply); string(got) != "\x1b[25;1R" {
 					p.bad("biblioteca", "cursor position reply %q", got)
 				}
-				again := p.run(120, 30)
+				again := p.reopen(120, 30)
 				again.expect("the end of the work", func(g grid) bool { return slices.Equal(numbers(g), run(n-23, n)) })
 				again.everyLine(n)
 			})
@@ -175,7 +196,7 @@ func TestReconectarOutroTamanho(t *testing.T) {
 				first := sizeScreen(85, 25)
 				w.expect("the first screen", func(g grid) bool { return rows(g, first...) })
 				w.quit()
-				again := p.run(size[0], size[1])
+				again := p.reopen(size[0], size[1])
 				want := sizeScreen(size[0]-left(size[0]), size[1]-chrome)
 				again.expect("the redraw", func(g grid) bool { return rows(g, want...) && again.barClean() })
 			})

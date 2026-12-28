@@ -1,6 +1,7 @@
 package cvtterm
 
 import (
+	"encoding/base64"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -142,5 +143,20 @@ func TestParseHostileInput(t *testing.T) {
 	}
 	if store.Len() > progstatus.MaxRecords {
 		t.Errorf("%d records", store.Len())
+	}
+}
+
+// Only a blocked record keeps its message, and it is the one shown.
+func TestStatusNote(t *testing.T) {
+	h := newHarness(t, 20, 5)
+	msg := ":msg=" + base64.StdEncoding.EncodeToString([]byte("run rm"))
+	h.status(t, report("state=working"+msg), terminal.Status{State: "working", Busy: true})
+	h.status(t, report("state=blocked"+msg), terminal.Status{State: "blocked", Busy: true, Note: "run rm"})
+	h.status(t, report("state=working"), terminal.Status{State: "working", Busy: true})
+	h.status(t, report("state=blocked:id=sub"+msg), terminal.Status{State: "blocked", Busy: true, Note: "run rm"})
+	h.status(t, report("state=clear:id=sub"), terminal.Status{State: "working", Busy: true})
+	h.write(report("state=blocked:msg=" + base64.StdEncoding.EncodeToString([]byte(strings.Repeat("é", 900)))))
+	if got := h.Status().Note; len(got) > maxNote || len(got) < maxNote-2 {
+		t.Errorf("%d bytes", len(got))
 	}
 }

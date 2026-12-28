@@ -1,5 +1,5 @@
 // Package provider knows the command line tools Palco tells apart: how to
-// recognize, mark and start each one. It is pure and imports nothing of Palco.
+// recognize, mark and start each one, and what they tell a statusline.
 package provider
 
 import (

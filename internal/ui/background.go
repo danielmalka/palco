@@ -48,9 +48,9 @@ func (m *model) takeBack() {
 	if i < 0 {
 		return
 	}
-	m.want = m.hidden[i].ID
+	id := m.hidden[i].ID
 	m.leave()
-	m.send(protocol.Msg{Type: protocol.TypeBackground, ID: m.want})
+	m.await(id)
 }
 
 func (m *model) endBack() {
@@ -149,7 +149,7 @@ func (m *model) drawBack(g *grid, x, w, h int) {
 		take.Fg, take.Bg = colText, colSel
 		end.Fg, end.Bg = colBase, colBlue
 	}
-	at := g.button(x+1, y, "Enter  retomar", take, m.takeBack) + 2
+	at := g.button(x+1, y, "Enter  retomar", take, func() { m.clicked(m.takeBack) }) + 2
 	g.button(at, y, "Encerrar", end, m.endBack)
 	if m.backEnd {
 		mark = at - 1

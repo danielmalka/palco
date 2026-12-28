@@ -18,11 +18,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"unsafe"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/creack/pty"
 
+	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/terminal"
 	"github.com/danielmalka/palco/internal/terminal/cvtterm"
@@ -204,6 +203,16 @@ func (p *proof) start(args ...string) *window {
 	return p.run(120, 30, append([]string{"--", fakeBin}, args...)...)
 }
 
+// reopen is a window without a command, which opens on the overview, taken to
+// the session with Esc.
+func (p *proof) reopen(cols, rows int) *window {
+	p.Helper()
+	w := p.run(cols, rows)
+	w.see("SESSÕES")
+	w.typed("\x1b")
+	return w
+}
+
 func (p *proof) run(cols, rows int, args ...string) *window {
 	p.Helper()
 	w := &window{
@@ -212,7 +221,7 @@ func (p *proof) run(cols, rows int, args ...string) *window {
 	}
 	w.cmd.Dir = p.home
 	w.cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + p.home, "TERM=xterm-256color", "LANG=C.UTF-8", "FAKECLI=1"}
-	master, err := pty.StartWithSize(w.cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	master, err := platform.StartPTY(w.cmd, cols, rows)
 	if err != nil {
 		p.Fatal(err)
 	}
@@ -276,15 +285,7 @@ func (w *window) resize(cols, rows int) {
 	w.cols, w.rows = cols, rows
 	w.outer.Resize(terminal.Size{Cols: cols, Rows: rows})
 	w.mu.Unlock()
-	// pty.Setsize would put the descriptor back in blocking mode.
-	size := pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}
-	conn, err := w.pty.SyscallConn()
-	if err != nil {
-		w.Fatal(err)
-	}
-	if err := conn.Control(func(fd uintptr) {
-		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&size)))
-	}); err != nil {
+	if err := platform.SetSize(w.pty, cols, rows); err != nil {
 		w.Fatal(err)
 	}
 }

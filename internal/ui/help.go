@@ -5,6 +5,7 @@ func (m *model) closeHelp() {
 }
 
 var shortcuts = [][2]string{
+	{"ctrl+] g", "aba Geral"},
 	{"ctrl+] n", "nova sessão"},
 	{"ctrl+] r", "segundo plano"},
 	{"ctrl+] k", "sessão anterior"},

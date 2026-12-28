@@ -1,0 +1,88 @@
+package platform
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const why = "; creack/pty passed an address as a uintptr and opened another program's terminal: " +
+	"terminals are opened by internal/platform/open.go only"
+
+// The shapes that led to a wrong terminal stay out of the module, tests
+// included.
+func TestNothingCanOpenAnotherTerminal(t *testing.T) {
+	root := filepath.Join("..", "..")
+	mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No pseudoterminal library comes in without being decided.
+	for line := range strings.Lines(string(mod)) {
+		line, _, _ = strings.Cut(line, "//")
+		for _, path := range strings.Fields(line) {
+			if strings.Contains(path, "/") && strings.Contains(strings.ToLower(path), "pty") {
+				t.Error("go.mod requires " + path + why)
+			}
+		}
+	}
+	files := 0
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		files++
+		set := token.NewFileSet()
+		file, err := parser.ParseFile(set, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		for _, broken := range forbidden(file, strings.Contains(filepath.ToSlash(path), "internal/platform/")) {
+			t.Errorf("%s: %s%s", set.Position(broken.pos), broken.what, why)
+		}
+		return nil
+	})
+	if err != nil || files == 0 {
+		t.Fatalf("read %d files: %v", files, err)
+	}
+}
+
+type found struct {
+	pos  token.Pos
+	what string
+}
+
+// forbidden is what a file must not have. Comments are not read.
+func forbidden(file *ast.File, platform bool) (all []found) {
+	ast.Inspect(file, func(n ast.Node) bool {
+		add := func(what string) { all = append(all, found{n.Pos(), what}) }
+		switch n := n.(type) {
+		case *ast.ImportSpec:
+			switch path, _ := strconv.Unquote(n.Path.Value); {
+			case strings.HasPrefix(path, "github.com/creack/pty"):
+				add("imports " + path)
+			// However an address became a number, it took this import.
+			case path == "unsafe":
+				add("imports unsafe, use golang.org/x/sys/unix")
+			}
+			return false
+		case *ast.BasicLit:
+			value, _ := strconv.Unquote(n.Value)
+			if !platform && (strings.Contains(value, "/dev/ptmx") || strings.Contains(value, "/dev/pts")) {
+				add("names " + value)
+			}
+		case *ast.Ident:
+			if !platform && n.Name == "TIOCGPTN" {
+				add("uses TIOCGPTN")
+			}
+		}
+		return true
+	})
+	return all
+}

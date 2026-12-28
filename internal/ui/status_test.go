@@ -41,7 +41,7 @@ func TestStateOnTheCard(t *testing.T) {
 	// A program that left says how it left, whatever it had reported.
 	m.from(protocol.Msg{Type: protocol.TypeSessions, Sessions: []protocol.SessionInfo{reporting("a", "claude", "blocked", true)}})
 	m.from(protocol.Msg{Type: protocol.TypeExited, ID: "a"})
-	if got := side(m); !strings.Contains(got, "✓ terminou") || strings.Contains(got, "PRECISA") || m.someoneNeeds() {
+	if got := side(m); !strings.Contains(got, "✓ terminou") || strings.Contains(got, "PRECISA") || m.waiting() > 0 {
 		t.Errorf("exited:\n%s", got)
 	}
 }

@@ -71,6 +71,20 @@ func owned(path string, info fs.FileInfo) error {
 	return nil
 }
 
+// Owned reports whether every path that exists is of the user.
+func Owned(paths ...string) bool {
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || owned(path, info) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // CheckPeer reports an error unless the other end of a Unix socket connection
 // runs as uid.
 // shortcut: SO_PEERCRED is Linux only; Windows and macOS need their own.

@@ -106,7 +106,12 @@ func (m *model) right(g *grid, x, w, h int) {
 	if m.narrow() {
 		back = "Fundo"
 	}
-	at := tab(x+1, "Sessão", m.screen == screenSession, func() { m.screen, m.asked = screenSession, nil })
+	general := "Geral"
+	if n := m.waiting(); n > 0 {
+		general = fmt.Sprintf("Geral !%d", n)
+	}
+	at := tab(x+1, general, m.screen == screenOverview, m.openOverview)
+	at = tab(at, "Sessão", m.screen == screenSession, func() { m.screen, m.asked = screenSession, nil })
 	tab(at, back, m.screen == screenBack, m.openBack)
 	rule := strings.Repeat("─", w)
 	g.text(x, 1, rule, fg(colDim), w)
@@ -118,6 +123,9 @@ func (m *model) right(g *grid, x, w, h int) {
 	case m.screen == screenBack:
 		m.drawBack(g, x, w, h)
 		return
+	case m.screen == screenOverview && len(m.cards)+len(m.hidden) > 0:
+		m.drawOverview(g, x, w, h)
+		return
 	case c == nil:
 		m.drawEmpty(g, x, w)
 		return
@@ -127,7 +135,11 @@ func (m *model) right(g *grid, x, w, h int) {
 	at = g.text(at, 2, c.model(), bold(colText), end-at) + 2
 	at = g.text(at, 2, c.project(), fg(colCyan), end-at) + 2
 	symbol, word, color := c.state()
-	g.text(at, 2, symbol+" "+strings.ToLower(word), fg(color), end-at)
+	at = g.text(at, 2, symbol+" "+strings.ToLower(word), fg(color), end-at) + 2
+	// Whole or not at all: a cut percentage would read as another one.
+	if percent, bar, _, ok := c.context(); ok && at+17 <= end {
+		g.text(at, 2, fmt.Sprintf("%s %d%%", bar, percent), fg(colDim), end-at)
+	}
 	g.text(x, 3, rule, fg(colDim), w)
 	// Under a dialog or the shortcuts the program is drawn with the rest.
 	if !m.onCLI() {

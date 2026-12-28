@@ -54,20 +54,30 @@ func (m *model) act(k tea.Key) tea.Cmd {
 			m.closeHelp()
 		}
 		return nil
+	case m.awaiting():
+		m.keep(k)
+		return nil
 	case m.screen == screenNew:
 		m.formKey(k)
 		return nil
 	case m.screen == screenBack:
 		m.backKey(k)
 		return nil
+	case m.screen == screenOverview:
+		m.overviewKey(k)
+		return nil
 	case !m.onCLI():
 		return nil
 	}
-	m.input(protocol.Msg{Type: protocol.TypeKey, Key: &terminal.Key{
+	m.input(keyMsg(k))
+	return nil
+}
+
+func keyMsg(k tea.Key) protocol.Msg {
+	return protocol.Msg{Type: protocol.TypeKey, Key: &terminal.Key{
 		Code: k.Code, ShiftedCode: k.ShiftedCode, BaseCode: k.BaseCode,
 		Mod: int(k.Mod), Text: k.Text, IsRepeat: k.IsRepeat,
-	}})
-	return nil
+	}}
 }
 
 // mouse sends an event over the program's area, in its coordinates. A button
@@ -84,7 +94,7 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 		if !inside && e.Button == tea.MouseLeft {
 			m.press(e.X, e.Y)
 		}
-		if !inside || m.down || m.holding() {
+		if !inside || m.down || m.holding() || now().Before(m.clickUntil) {
 			return
 		}
 		m.held |= bit
@@ -103,6 +113,14 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 		m.held &^= bit
 	case terminal.MouseWheel:
 		if !inside {
+			if m.screen == screenOverview && e.X >= m.left() && m.confirm == nil && !m.help {
+				switch e.Button {
+				case tea.MouseWheelUp:
+					m.pickStep(-1)
+				case tea.MouseWheelDown:
+					m.pickStep(1)
+				}
+			}
 			if e.X < m.side() && e.Y < m.height-1 && m.confirm == nil && !m.help {
 				switch e.Button {
 				case tea.MouseWheelUp:
