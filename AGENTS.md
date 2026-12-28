@@ -29,6 +29,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-27: a primeira entrega dá certo se o dono trabalhar duas semanas sem voltar ao herdr.
 - 2026-12-27: tela em Bubble Tea v2. Se a prova técnica 1 falhar sobre ela, a escolha volta ao dono.
 - 2026-12-27: o terminal embutido sai de uma prova técnica com `charm.land/cvt` (preferência inicial) e `tuios.dev/vt`, no primeiro passo da construção. Detalhes em `docs/tecnologia.md`.
+- 2026-12-27: enquanto o repositório não tiver CI, a sessão pode fazer o merge das PRs sem perguntar. PR com código continua exigindo QA e revisão aprovados.
 - Repositório privado no início.
 
 ## Dev Harness
