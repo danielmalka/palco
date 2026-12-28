@@ -59,7 +59,7 @@ func TestShowAgainGivesTheSameFrame(t *testing.T) {
 	spawn(t)
 	waitSocket(t, home)
 	c := connect(t)
-	id := c.open(request(home, `seq 1 100; printf END; cat`))
+	id := c.open(request(home, `seq 1 100; printf '\033[6 qEND'; cat`))
 	c.show(id)
 	c.frame(contains("END"))
 	c.send(protocol.Msg{Type: protocol.TypeScroll, ID: id, Delta: 10})
@@ -69,6 +69,9 @@ func TestShowAgainGivesTheSameFrame(t *testing.T) {
 	c = connect(t)
 	c.show(id)
 	after := c.frame(func(terminal.Frame) bool { return true })
+	if before.CursorShape != terminal.CursorBar || !before.CursorSteady {
+		t.Errorf("shape %d steady %v", before.CursorShape, before.CursorSteady)
+	}
 	if !reflect.DeepEqual(before, after) {
 		t.Errorf("before %+v\nafter %+v", before, after)
 	}

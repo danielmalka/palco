@@ -231,11 +231,21 @@ func (e *emulator) Frame() terminal.Frame {
 		lines[y] = buf.Lines[y].Render()
 	}
 	cursor, offset := e.vt.CursorPosition(), e.vt.ScrollOffset()
+	style, blink := e.vt.CursorStyle()
+	shape := terminal.CursorBlock
+	switch style {
+	case cvt.CursorUnderline:
+		shape = terminal.CursorUnderline
+	case cvt.CursorBar:
+		shape = terminal.CursorBar
+	}
 	return terminal.Frame{
 		Lines:         lines,
 		CursorX:       cursor.X,
 		CursorY:       cursor.Y,
 		CursorVisible: offset == 0 && !e.vt.CursorHidden(),
+		CursorShape:   shape,
+		CursorSteady:  !blink,
 		ScrollOffset:  offset,
 		ScrollLen:     e.vt.ScrollbackLen(),
 	}

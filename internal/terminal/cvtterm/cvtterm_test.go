@@ -468,3 +468,27 @@ func TestScrollbackIsBounded(t *testing.T) {
 		t.Errorf("history of %d lines", got)
 	}
 }
+
+func TestCursorShape(t *testing.T) {
+	e := New(terminal.Size{Cols: 10, Rows: 2})
+	defer func() { _ = e.Close() }()
+	check := func(seq string, shape terminal.CursorShape, steady bool) {
+		t.Helper()
+		if _, err := e.Write([]byte(seq)); err != nil {
+			t.Fatal(err)
+		}
+		if f := e.Frame(); f.CursorShape != shape || f.CursorSteady != steady {
+			t.Errorf("%q: shape %d steady %v, want %d %v", seq, f.CursorShape, f.CursorSteady, shape, steady)
+		}
+	}
+	check("", terminal.CursorBlock, false)
+	check("\x1b[2 q", terminal.CursorBlock, true)
+	check("\x1b[1 q", terminal.CursorBlock, false)
+	check("\x1b[3 q", terminal.CursorUnderline, false)
+	check("\x1b[4 q", terminal.CursorUnderline, true)
+	check("\x1b[5 q", terminal.CursorBar, false)
+	check("\x1b[6 q", terminal.CursorBar, true)
+	check("\x1b[0 q", terminal.CursorBlock, false)
+	check("\x1b[6 q", terminal.CursorBar, true)
+	check("\x1bc", terminal.CursorBlock, false)
+}

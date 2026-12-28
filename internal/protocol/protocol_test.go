@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/danielmalka/palco/internal/terminal"
 )
 
 func pipe(t *testing.T) (net.Conn, *Conn) {
@@ -41,5 +43,16 @@ func TestSendRefusesOversized(t *testing.T) {
 	_, c := pipe(t)
 	if err := c.Send(Msg{Type: TypePaste, Text: strings.Repeat("a", MaxMessage)}); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCursorShapeCrossesTheWire(t *testing.T) {
+	a, b := net.Pipe()
+	defer func() { _, _ = a.Close(), b.Close() }()
+	want := terminal.Frame{Lines: []string{""}, CursorShape: terminal.CursorBar, CursorSteady: true}
+	go func() { _ = NewConn(a).Send(Msg{Type: TypeFrame, Frame: &want}) }()
+	m, err := NewConn(b).Recv()
+	if err != nil || m.Frame == nil || m.Frame.CursorShape != want.CursorShape || !m.Frame.CursorSteady {
+		t.Fatalf("got %+v, %v", m.Frame, err)
 	}
 }

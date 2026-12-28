@@ -11,11 +11,23 @@ const ScrollbackLines = 4000
 // Size is a terminal size in cells.
 type Size struct{ Cols, Rows int }
 
+// CursorShape is the shape of the cursor.
+type CursorShape int
+
+// Cursor shapes. A terminal starts with a blinking block.
+const (
+	CursorBlock CursorShape = iota
+	CursorUnderline
+	CursorBar
+)
+
 // Frame is what the emulator shows at one moment.
 type Frame struct {
 	Lines            []string // exactly Rows entries, styled ANSI text
 	CursorX, CursorY int
 	CursorVisible    bool // false while scrolled back
+	CursorShape      CursorShape
+	CursorSteady     bool // not blinking
 	ScrollOffset     int  // 0 = bottom
 	ScrollLen        int
 }

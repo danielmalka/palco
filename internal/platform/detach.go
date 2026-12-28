@@ -75,3 +75,13 @@ func Shutdown() <-chan os.Signal {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
 	return stop
 }
+
+// Hangup returns a channel that receives on SIGHUP and SIGQUIT, for the screen
+// to leave on its own terms. The signals are caught, not ignored, so programs
+// started by the caller still get the default.
+func Hangup() <-chan os.Signal {
+	hangup := make(chan os.Signal, 1)
+	// SIGABRT is left out on purpose: it asks for the goroutine dump.
+	signal.Notify(hangup, syscall.SIGHUP, syscall.SIGQUIT)
+	return hangup
+}
