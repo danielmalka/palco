@@ -3,10 +3,13 @@ package session
 import (
 	"crypto/rand"
 	"image/color"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
@@ -18,12 +21,15 @@ const (
 	// drainWait bounds the last output of an ended program, whose terminal a
 	// process outside its group may keep open.
 	drainWait = 500 * time.Millisecond
+	// stuckWait bounds the wait for an emulator, which may hang in a call.
+	stuckWait = 2 * time.Second
 	// syncTimeout is how long an emulator may hold the screen back for
 	// synchronized output; a frame is owed after it.
 	syncTimeout = time.Second + 50*time.Millisecond
 	// Bounds, in bytes, on what a screen is told back from what it sent.
 	maxProgram = 256
 	maxText    = 4096
+	peekLines  = 6
 )
 
 // clip cuts s to at most n bytes of valid text, without keeping the rest.
@@ -34,14 +40,45 @@ func clip(s string, n int) string {
 	return strings.Clone(strings.ToValidUTF8(s[:n], ""))
 }
 
+// plain is text without control sequences or anything else a terminal could
+// obey, for what leaves the process outside a frame.
+func plain(s string) string { return protocol.Clean(ansi.Strip(s)) }
+
+// peek is the last lines that are not empty at the bottom of the screen, also
+// while the view is scrolled back, which it leaves as it was.
+func (s *session) peek() (text string, ok bool) {
+	ok = s.with(func(e terminal.Emulator) {
+		f := e.Frame()
+		if offset := f.ScrollOffset; offset != 0 {
+			e.Scroll(-offset)
+			f = e.Frame()
+			e.Scroll(offset)
+		}
+		var lines []string
+		for i := len(f.Lines) - 1; i >= 0 && len(lines) < peekLines; i-- {
+			if line := strings.TrimRight(ansi.Strip(f.Lines[i]), " "); line != "" {
+				lines = append(lines, protocol.Clean(line))
+			}
+		}
+		slices.Reverse(lines)
+		text = strings.Join(lines, "\n")
+	})
+	return text, ok
+}
+
 // session is a program and the emulator that holds its screen.
 type session struct {
 	id      string
 	program string // argv[0] and dir, as listed
 	dir     string
-	srv     *server
-	proc    *platform.Process
-	in      *queue // from the emulator to the program
+	path    string // dir as asked, not cleaned
+	started int64
+	// background is guarded by server.mu.
+	background bool
+	peeking    atomic.Bool // a peek is on its way
+	srv        *server
+	proc       *platform.Process
+	in         *queue // from the emulator to the program
 
 	mu     sync.Mutex // serializes the emulator, except Read
 	emu    terminal.Emulator
@@ -56,7 +93,8 @@ type session struct {
 
 func newSession(srv *server, m protocol.Msg, emu terminal.Emulator, proc *platform.Process) *session {
 	return &session{
-		id: rand.Text(), program: clip(m.Argv[0], maxProgram), dir: clip(m.Dir, maxText), srv: srv, proc: proc, emu: emu,
+		id: rand.Text(), program: plain(clip(m.Argv[0], maxProgram)), dir: plain(clip(m.Dir, maxText)),
+		path: clip(m.Dir, maxText), srv: srv, proc: proc, emu: emu,
 		size: terminal.Size{Cols: m.Cols, Rows: m.Rows}, in: newQueue(),
 	}
 }
@@ -92,8 +130,18 @@ func (s *session) abort() {
 	s.proc.Kill()
 }
 
+// frame gives up on a stuck emulator, so that the writer of a screen, which
+// shutdown waits for, is not held by it.
 func (s *session) frame() (f terminal.Frame, ok bool) {
-	ok = s.with(func(e terminal.Emulator) { f = e.Frame() })
+	got := make(chan terminal.Frame, 1)
+	go func() {
+		defer close(got)
+		s.with(func(e terminal.Emulator) { got <- e.Frame() })
+	}()
+	select {
+	case f, ok = <-got:
+	case <-time.After(stuckWait):
+	}
 	return f, ok
 }
 
@@ -137,8 +185,24 @@ func (s *session) run() (code int, last *terminal.Frame) {
 	case <-time.After(drainWait):
 	}
 	_ = s.proc.Close()
-	<-read
+	// A call stuck in the emulator never frees it, and the reader may be waiting
+	// behind it: then the end goes on without the last frame and the emulator.
+	ended := make(chan *terminal.Frame, 1)
+	go func() {
+		<-read
+		ended <- s.finish()
+	}()
+	select {
+	case last = <-ended:
+	case <-time.After(stuckWait):
+		s.dead.Store(true)
+	}
 	s.in.close()
+	return code, last
+}
+
+// finish takes the last frame, nil if the emulator failed, and closes it.
+func (s *session) finish() (last *terminal.Frame) {
 	// The last frame is taken from here on: show the end of the output, even if
 	// synchronized output was left on or the view scrolled back. CAN ends a
 	// sequence the program left unfinished.
@@ -152,7 +216,7 @@ func (s *session) run() (code int, last *terminal.Frame) {
 	defer s.mu.Unlock()
 	s.dead.Store(true)
 	s.closeEmulator()
-	return code, last
+	return last
 }
 
 func (s *session) read() {

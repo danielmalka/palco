@@ -35,6 +35,9 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-27: na prova 1, o dono testa à mão a `cvt`; a `tuios.dev/vt` só se a `cvt` falhar. O teste automático cobre as duas.
 - 2026-12-28: na prova 2, as CLIs rodam com o login que o dono já tem (muda a decisão de 2026-12-27, que pedia uma pasta isolada). As escutas entram só por opção na abertura de cada teste. Nenhum arquivo de configuração dele muda e nenhuma credencial é lida ou copiada.
 - 2026-12-28: a prova 1 passou com Claude Code e Codex, no Windows Terminal e no `foot`. O terminal embutido é a `charm.land/cvt`; a `tuios.dev/vt` fica só nos testes.
+- 2026-12-28: até 100 sessões abertas por vez, somando a barra e o segundo plano. Não gastar esforço com volume que o dono não vai usar.
+- 2026-12-28: as opções que o Palco passa ao abrir uma CLI, para receber modelo e contexto, não pedem ok numa tela. Valem só para aquela sessão, nenhum arquivo do dono muda, a statusline e o `notify` dele continuam sendo chamados, ficam escritas em `docs/configuracao.md` e desligam por configuração. O pedido de ok (R49) vale só para mudança em arquivo.
+- 2026-12-28: a ferramenta de tarefas das CLIs vem ligada nas sessões abertas pelo Palco, para mostrar o progresso (3/7) e as listas de feito e não feito. Dá para desligar por configuração.
 - 2026-12-28: o dono não testa cada etapa. O que depende dele se junta em um pedido por entrega; os testes automáticos cobrem o resto.
 - 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
 - Repositório privado no início.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
@@ -45,11 +46,12 @@ func (srv *server) handle(c *client, m protocol.Msg) {
 	case protocol.TypeOpen:
 		err = srv.open(c, m)
 	case protocol.TypeShow, protocol.TypeKey, protocol.TypePaste, protocol.TypeMouse,
-		protocol.TypeFocus, protocol.TypeScroll, protocol.TypeClose:
+		protocol.TypeFocus, protocol.TypeScroll, protocol.TypeClose,
+		protocol.TypeBackground, protocol.TypePeek:
 		switch {
 		case s != nil:
 			err = srv.act(c, s, m)
-		case !ended || m.Type == protocol.TypeShow:
+		case !ended || m.Type == protocol.TypeShow || m.Type == protocol.TypePeek:
 			err = errors.New("unknown session")
 		}
 	default:
@@ -80,21 +82,66 @@ func (srv *server) hello(c *client) {
 func (srv *server) list() protocol.Msg {
 	m := protocol.Msg{Type: protocol.TypeSessions, Protocol: protocol.Version}
 	for _, s := range srv.sessions {
-		m.Sessions = append(m.Sessions, protocol.SessionInfo{ID: s.id, Program: s.program, Dir: s.dir})
+		m.Sessions = append(m.Sessions, protocol.SessionInfo{
+			ID: s.id, Program: s.program, Dir: s.dir, Path: s.path, Started: s.started, Background: s.background,
+		})
 	}
 	return m
 }
 
-// reserve counts an open in flight, which shutdown waits for. None starts once
-// the process is leaving.
-func (srv *server) reserve() bool {
+// notify sends the list to the screen, after a change. The caller holds mu.
+func (srv *server) notify() {
+	if srv.screen != nil {
+		srv.screen.push(srv.list())
+	}
+}
+
+// peek answers apart from the reader, so that a session whose emulator is stuck
+// holds back no message to the others. One is on its way per session, so
+// repeating it piles nothing up.
+func (srv *server) peek(c *client, s *session) {
+	if !s.peeking.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		text, ok := s.peek()
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		// Before the reply, so that a peek asked on seeing it is not dropped.
+		s.peeking.Store(false)
+		switch {
+		case srv.screen != c: // another window took over: it did not ask
+		case ok:
+			c.push(protocol.Msg{Type: protocol.TypePeek, ID: s.id, Text: text})
+		default:
+			c.fail(s.id, "unknown session")
+		}
+	}()
+}
+
+// reserve counts an open in flight, which shutdown waits for and which takes
+// one of the maxSessions places. None starts once the process is leaving. The
+// caller ends it with release.
+func (srv *server) reserve() error {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	if srv.closing {
-		return false
+	switch {
+	case srv.closing:
+		return errors.New("the background process is leaving")
+	case len(srv.sessions)+srv.starting >= maxSessions:
+		// Shown to the user as it is.
+		return fmt.Errorf("limite de %d sessões abertas; encerre uma para abrir outra", maxSessions)
 	}
+	srv.starting++
 	srv.opening.Add(1)
-	return true
+	return nil
+}
+
+func (srv *server) release() {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	srv.starting--
+	srv.opening.Done()
 }
 
 func (srv *server) open(c *client, m protocol.Msg) error {
@@ -111,19 +158,17 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 	if err != nil {
 		return err
 	}
-	newEmulator, ok := Emulators[m.Emulator]
-	if !ok {
-		return errors.New("unknown emulator")
+	if err := srv.reserve(); err != nil {
+		return err
 	}
-	if !srv.reserve() {
-		return errors.New("the background process is leaving")
-	}
-	defer srv.opening.Done()
+	// Deferred first, so that it runs after mu is unlocked below. Until then the
+	// new session also counts as starting, which only errs on the refusing side.
+	defer srv.release()
 	proc, err := platform.Start(m.Argv, m.Dir, m.Env, m.Cols, m.Rows)
 	if err != nil {
 		return err
 	}
-	emu, err := build(newEmulator, terminal.Size{Cols: m.Cols, Rows: m.Rows})
+	emu, err := build(terminal.Size{Cols: m.Cols, Rows: m.Rows})
 	if err != nil {
 		proc.Kill()
 		proc.Wait()
@@ -137,24 +182,25 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
+	// The screen orders by it, so no two are the same.
+	srv.started = max(time.Now().UnixMilli(), srv.started+1)
+	s.started = srv.started
 	srv.sessions[s.id] = s
 	srv.running.Add(1)
 	c.push(protocol.Msg{Type: protocol.TypeOpened, ID: s.id})
 	go srv.supervise(s)
-	// A screen that took over meanwhile got a list without this session.
-	if srv.screen != nil && srv.screen != c {
-		srv.screen.push(srv.list())
-	}
+	// After opened; also for a screen that took over meanwhile.
+	srv.notify()
 	return nil
 }
 
-func build(newEmulator func(terminal.Size) terminal.Emulator, size terminal.Size) (e terminal.Emulator, err error) {
+func build(size terminal.Size) (e terminal.Emulator, err error) {
 	defer func() {
 		if recover() != nil {
 			err = errors.New("the emulator failed to start")
 		}
 	}()
-	return newEmulator(size), nil
+	return NewEmulator(size), nil
 }
 
 // act applies a message to a live session.
@@ -166,6 +212,17 @@ func (srv *server) act(c *client, s *session, m protocol.Msg) error {
 		return nil
 	case protocol.TypeShow:
 		return srv.show(c, s, m)
+	case protocol.TypeBackground:
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		if srv.sessions[s.id] == s { // not ended meanwhile
+			s.background = m.Background
+			srv.notify()
+		}
+		return nil
+	case protocol.TypePeek:
+		srv.peek(c, s)
+		return nil
 	case protocol.TypeKey:
 		if m.Key == nil {
 			return errors.New("no key")

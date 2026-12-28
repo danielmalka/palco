@@ -126,7 +126,7 @@ func TestReconectarConexaoCai(t *testing.T) {
 		w := p.start("-modes", "WAITING\r\n", "-gate", gate, "-work", strconv.Itoa(n), "-done", done)
 		w.see("WAITING")
 		warned := func() bool {
-			return strings.Contains(area(w.frame().Lines, 0, barWidth, w.rows).text(), "sem conexão")
+			return strings.Contains(area(w.frame().Lines, 0, w.rows-1, w.cols, 1).text(), "sem conexão")
 		}
 		x.cut(true)
 		if !p.until("the warning of the dropped connection", "Palco", warned) {
@@ -138,7 +138,7 @@ func TestReconectarConexaoCai(t *testing.T) {
 		}
 		x.cut(false)
 		p.until("the warning to go", "Palco", func() bool { return !warned() })
-		w.expect("the end of the work", func(g grid) bool { return slices.Equal(numbers(g), run(n-28, n)) })
+		w.expect("the end of the work", func(g grid) bool { return slices.Equal(numbers(g), run(n-23, n)) })
 		w.everyLine(n)
 
 		x.mu.Lock()

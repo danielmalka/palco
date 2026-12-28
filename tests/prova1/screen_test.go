@@ -30,7 +30,7 @@ func (w *window) cursor(x, y int) {
 	w.Helper()
 	w.until(fmt.Sprintf("the cursor at %d,%d", x, y), "biblioteca ou Palco", func() bool {
 		f := w.frame()
-		return f.CursorVisible && f.CursorX == barWidth+x && f.CursorY == y
+		return f.CursorVisible && f.CursorX == left(w.cols)+x && f.CursorY == areaTop+y
 	})
 }
 
@@ -42,27 +42,29 @@ func TestTela(t *testing.T) {
 			"\x1b[4;1Ha long line that is overwritten\r\x1b[Kshort"+
 			"\x1b[5;1Hleftover leftover\x1b[5;9H\x1b[K"+
 			"\x1b[6;1Hgone\x1b[6;1H\x1b[2K"+
-			"\x1b[7;1H"+strings.Repeat("=", 76)+"next"+ // wraps at the edge
-			"\x1b[30;70Hbottom!")
+			"\x1b[7;1H"+strings.Repeat("=", 85)+"next"+ // wraps at the edge
+			"\x1b[25;79Hbottom!")
 		w := p.start("-paint", file)
-		want := make([]string, 30)
+		want := make([]string, 25)
 		want[0] = "top left"
 		want[2] = "         at 3,10"
 		want[3] = "short"
 		want[4] = "leftover"
-		want[6] = strings.Repeat("=", 76)
+		want[6] = strings.Repeat("=", 85)
 		want[7] = "next"
-		want[29] = strings.Repeat(" ", 69) + "bottom!"
+		want[24] = strings.Repeat(" ", 78) + "bottom!"
 		w.expect("the painted screen", func(g grid) bool { return rows(g, want...) })
-		w.cursor(75, 29)
+		w.cursor(84, 24)
 	})
 }
 
 var sgr = regexp.MustCompile("\x1b\\[([0-9;:]*)m")
 
-// sent tells whether any SGR the outer terminal received carries param.
-func sent(out, param string) bool {
-	for _, m := range sgr.FindAllStringSubmatch(out, -1) {
+// sent tells whether an SGR written right before name, so for the program's text
+// and not for what Palco draws, carries param.
+func sent(out, name, param string) bool {
+	before := regexp.MustCompile("(?:" + sgr.String() + ")+" + regexp.QuoteMeta(name))
+	for _, m := range sgr.FindAllStringSubmatch(strings.Join(before.FindAllString(out, -1), ""), -1) {
 		if strings.Contains(";"+m[1]+";", ";"+param+";") {
 			return true
 		}
@@ -130,7 +132,7 @@ func TestCores(t *testing.T) {
 				}
 				return !c.ok(g.cell(len(c.name), y).Style) // and it ends
 			})
-			if !sent(w.output(), c.param) {
+			if !sent(w.output(), c.name, c.param) {
 				p.bad("biblioteca ou Bubble Tea", "no SGR %q in the bytes for %s", c.param, c.name)
 			}
 		}
@@ -175,19 +177,21 @@ func sizeScreen(cols, rowsN int) []string {
 	return append(want, "END "+strings.Repeat("-", cols-4))
 }
 
-// bar is the bar column of the outer screen, which must hold no program text.
+// barClean reports that no program text is on the sidebar or on the header.
 func (w *window) barClean() bool {
-	g := area(w.frame().Lines, 0, barWidth, w.rows)
-	return !slices.ContainsFunc([]string{"|", "=", "row"}, func(s string) bool { return strings.Contains(g.text(), s) })
+	lines := w.frame().Lines
+	side := left(w.cols)
+	text := area(lines, 0, 0, side, w.rows).text() + area(lines, side, 0, w.cols-side, areaTop).text()
+	return !slices.ContainsFunc([]string{"|", "=", "row"}, func(s string) bool { return strings.Contains(text, s) })
 }
 
 // The program is told each new size and redraws, leaving nothing behind.
 func TestRedimensionar(t *testing.T) {
 	eachLib(t, "Redimensionar", func(p *proof) {
 		w := p.start("-tui")
-		for _, size := range [][2]int{{100, 30}, {90, 20}, {130, 40}, {60, 12}, {100, 30}} {
+		for _, size := range [][2]int{{120, 30}, {90, 20}, {130, 40}, {60, 12}, {120, 30}} {
 			w.resize(size[0], size[1])
-			want := sizeScreen(size[0]-barWidth, size[1])
+			want := sizeScreen(size[0]-left(size[0]), size[1]-chrome)
 			w.expect(fmt.Sprintf("the redraw at %v", size), func(g grid) bool { return rows(g, want...) && w.barClean() })
 			w.cursor(11, 2)
 		}

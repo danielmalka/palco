@@ -31,7 +31,6 @@ func (b boom) Write(p []byte) (int, error) {
 	return b.Emulator.Write(p)
 }
 
-// slow takes until HOME/release exists to be built, holding its open in flight.
 // huge has a screen over the message limit, which the adapters no longer build.
 type huge struct{ terminal.Emulator }
 
@@ -39,26 +38,64 @@ func (h huge) Frame() terminal.Frame {
 	return terminal.Frame{Lines: []string{strings.Repeat("x", protocol.MaxMessage+1)}}
 }
 
-func slow(s terminal.Size) terminal.Emulator {
-	path := filepath.Join(os.Getenv("HOME"), "release")
-	for end := time.Now().Add(deadline); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
-		if _, err := os.Stat(path); err == nil {
-			break
-		}
+// stuck never returns a frame, once the program prints STUCK, until HOME/unstick
+// exists.
+type stuck struct {
+	terminal.Emulator
+	on bool
+}
+
+func (s *stuck) Write(p []byte) (int, error) {
+	n, err := s.Emulator.Write(p)
+	if bytes.Contains(p, []byte("STUCK")) {
+		s.on = true
+		mark("armed")
 	}
-	return cvtterm.New(s)
+	return n, err
+}
+
+func (s *stuck) Frame() terminal.Frame {
+	if s.on {
+		mark("sticking")
+		awaitMark("unstick")
+	}
+	return s.Emulator.Frame()
+}
+
+func mark(name string) {
+	_ = os.WriteFile(filepath.Join(os.Getenv("HOME"), name), nil, 0o600)
+}
+
+// marked reports a file a test put in HOME to choose a faulty emulator.
+func marked(name string) bool {
+	_, err := os.Stat(filepath.Join(os.Getenv("HOME"), name))
+	return err == nil
+}
+
+func awaitMark(name string) {
+	for end := time.Now().Add(deadline); !marked(name) && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond) // poll interval
+	}
+}
+
+// faulty is the emulator of the test process: cvt, with the faults asked for.
+// HOME/slow holds an open in flight until HOME/release exists.
+func faulty(s terminal.Size) terminal.Emulator {
+	if marked("slow") {
+		awaitMark("release")
+	}
+	e := cvtterm.New(s)
+	if marked("huge") {
+		return huge{e}
+	}
+	return boom{&stuck{Emulator: e}}
 }
 
 // TestMain also is the background process: Connect starts this binary with
 // the argument "daemon".
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {
-		Emulators = map[string]func(terminal.Size) terminal.Emulator{
-			"cvt":  cvtterm.New,
-			"slow": slow,
-			"huge": func(s terminal.Size) terminal.Emulator { return huge{cvtterm.New(s)} },
-			"boom": func(s terminal.Size) terminal.Emulator { return boom{cvtterm.New(s)} },
-		}
+		NewEmulator = faulty
 		if err := Run(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -204,7 +241,8 @@ func (c *screen) recv() protocol.Msg {
 	return m
 }
 
-// until returns the next message of the given type, skipping frames.
+// until returns the next message of the given type, skipping frames and the
+// lists sent after each change.
 func (c *screen) until(kind string) protocol.Msg {
 	c.t.Helper()
 	for {
@@ -212,7 +250,7 @@ func (c *screen) until(kind string) protocol.Msg {
 		if m.Type == kind {
 			return m
 		}
-		if m.Type != protocol.TypeFrame {
+		if m.Type != protocol.TypeFrame && m.Type != protocol.TypeSessions {
 			c.t.Fatalf("got %s %q while waiting for %s", m.Type, m.Text, kind)
 		}
 	}
@@ -236,14 +274,16 @@ func contains(s string) func(terminal.Frame) bool {
 func request(dir, script string) protocol.Msg {
 	return protocol.Msg{
 		Type: protocol.TypeOpen, Argv: []string{"/bin/sh", "-c", script}, Dir: dir,
-		Env: []string{"PATH=/usr/bin:/bin"}, Cols: 80, Rows: 24, Emulator: "cvt",
+		Env: []string{"PATH=/usr/bin:/bin"}, Cols: 80, Rows: 24,
 	}
 }
 
 func (c *screen) open(m protocol.Msg) string {
 	c.t.Helper()
 	c.send(m)
-	return c.until(protocol.TypeOpened).ID
+	id := c.until(protocol.TypeOpened).ID
+	c.until(protocol.TypeSessions) // the list with it
+	return id
 }
 
 func (c *screen) show(id string) {
@@ -265,4 +305,18 @@ func rawDial(t *testing.T, home string) net.Conn {
 		t.Fatal(err)
 	}
 	return nc
+}
+
+func mustMkdir(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeScript(t *testing.T, path, script string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
 }

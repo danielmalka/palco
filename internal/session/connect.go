@@ -18,6 +18,8 @@ const (
 	connectWait = 8 * time.Second
 	spawnEvery  = 250 * time.Millisecond
 	dialEvery   = 10 * time.Millisecond
+	// endWait covers closing every session, killed after killAfter.
+	endWait = killAfter + 25*time.Second
 )
 
 // peerUID is the only user either end of the socket talks to.
@@ -35,8 +37,12 @@ func stateDir() (string, error) {
 
 func socketPath(dir string) string { return filepath.Join(dir, "palco.sock") }
 
+// ErrNotRunning reports that there is no background process.
+var ErrNotRunning = errors.New("no background process")
+
 // Connect returns a connection to the background process, already past hello,
-// and the live sessions, starting "palco daemon" when none is running.
+// and the live sessions, starting "palco daemon" when none is running. A process
+// of another protocol is left as it is, with a *protocol.VersionError.
 func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
 	dir, err := stateDir()
 	if err != nil {
@@ -48,28 +54,15 @@ func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
 	}
 	var spawned time.Time
 	for end := time.Now().Add(connectWait); ; time.Sleep(dialEvery) {
-		nc, err := net.Dial("unix", socketPath(dir))
+		conn, reply, final, err := dial(dir)
 		if err == nil {
-			// Before anything is sent: hello is followed by the environment and
-			// by what is typed.
-			if err := platform.CheckPeer(nc, peerUID); err != nil {
-				_ = nc.Close()
-				return nil, nil, fmt.Errorf("connect to the background process: %w", err)
+			if reply.Protocol != protocol.Version {
+				_ = conn.Close()
+				return nil, nil, &protocol.VersionError{Running: reply.Protocol}
 			}
-			conn := protocol.NewConn(nc)
-			var sessions []protocol.SessionInfo
-			sessions, err = hello(conn)
-			if err == nil {
-				return conn, sessions, nil
-			}
-			_ = conn.Close()
-			// A silent process is alive: starting another would not help. A
-			// closed connection is a process that was leaving.
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				return nil, nil, fmt.Errorf("the background process does not respond: %w", err)
-			}
+			return conn, reply.Sessions, nil
 		}
-		if time.Now().After(end) {
+		if final || time.Now().After(end) {
 			return nil, nil, fmt.Errorf("connect to the background process: %w", err)
 		}
 		if time.Since(spawned) < spawnEvery {
@@ -86,19 +79,109 @@ func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
 	}
 }
 
-func hello(conn *protocol.Conn) ([]protocol.SessionInfo, error) {
+// dial connects and says hello, and returns the reply. final reports a failure
+// that trying again does not fix.
+func dial(dir string) (conn *protocol.Conn, reply protocol.Msg, final bool, err error) {
+	nc, err := net.Dial("unix", socketPath(dir))
+	if err != nil {
+		return nil, reply, false, err
+	}
+	// Before anything is sent: hello is followed by the environment and by what
+	// is typed.
+	if err := platform.CheckPeer(nc, peerUID); err != nil {
+		_ = nc.Close()
+		return nil, reply, true, err
+	}
+	conn = protocol.NewConn(nc)
+	reply, err = hello(conn)
+	if err == nil {
+		return conn, reply, false, nil
+	}
+	_ = conn.Close()
+	// A silent process is alive: starting another would not help. A closed
+	// connection is a process that was leaving.
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return nil, reply, true, fmt.Errorf("it does not respond: %w", err)
+	}
+	return nil, reply, false, err
+}
+
+// EndAll closes every session of the running background process, of any
+// protocol, as hello, close and exited keep their shape. It returns once all
+// have ended, with how many there were, and never starts a process.
+func EndAll() (int, error) {
+	dir, err := stateDir()
+	if err != nil {
+		return 0, err
+	}
+	for end := time.Now().Add(connectWait); ; time.Sleep(dialEvery) {
+		conn, reply, final, err := dial(dir)
+		if err == nil {
+			defer func() { _ = conn.Close() }()
+			return closeAll(conn, reply.Sessions)
+		}
+		if final || time.Now().After(end) {
+			return 0, fmt.Errorf("connect to the background process: %w", err)
+		}
+		// Nobody holds the lock: no process, rather than one starting or leaving.
+		lock, err := platform.Lock(filepath.Join(dir, "palco.lock"))
+		if err == nil {
+			_ = lock.Close()
+			return 0, ErrNotRunning
+		}
+		if !errors.Is(err, platform.ErrLocked) {
+			return 0, err
+		}
+	}
+}
+
+// closeAll closes the sessions, and those listed later, such as one that was
+// being opened, and waits for every one to end.
+func closeAll(conn *protocol.Conn, sessions []protocol.SessionInfo) (int, error) {
+	if err := conn.SetDeadline(time.Now().Add(endWait)); err != nil {
+		return 0, err
+	}
+	asked, ended := map[string]bool{}, 0
+	for {
+		for _, s := range sessions {
+			if !asked[s.ID] {
+				asked[s.ID] = true
+				if err := conn.Send(protocol.Msg{Type: protocol.TypeClose, ID: s.ID}); err != nil {
+					return ended, err
+				}
+			}
+		}
+		if ended == len(asked) {
+			return ended, nil
+		}
+		m, err := conn.Recv()
+		if err != nil {
+			return ended, fmt.Errorf("wait for the sessions to end: %w", err)
+		}
+		sessions = m.Sessions
+		switch {
+		case m.Type == protocol.TypeExited && asked[m.ID]:
+			ended++
+		case m.Type == protocol.TypeReplaced:
+			return ended, errors.New("another window took over before every session ended")
+		}
+	}
+}
+
+func hello(conn *protocol.Conn) (protocol.Msg, error) {
+	var none protocol.Msg
 	if err := conn.SetDeadline(time.Now().Add(helloWait)); err != nil {
-		return nil, err
+		return none, err
 	}
 	if err := conn.Send(protocol.Msg{Type: protocol.TypeHello, Protocol: protocol.Version}); err != nil {
-		return nil, err
+		return none, err
 	}
 	m, err := conn.Recv()
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if m.Type != protocol.TypeSessions {
-		return nil, fmt.Errorf("unexpected reply %q to hello", m.Type)
+		return none, fmt.Errorf("unexpected reply %q to hello", m.Type)
 	}
-	return m.Sessions, conn.SetDeadline(time.Time{})
+	return m, conn.SetDeadline(time.Time{})
 }

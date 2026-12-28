@@ -43,7 +43,7 @@ func TestMemoria(t *testing.T) {
 				chunk.WriteString("\r\n")
 			}
 			p.write("paint", chunk.String()+"FULL>")
-			w := p.run(144, 30, "--emulator", lib, "--", "/bin/sh", "-c",
+			w := p.run(120+35, 30+chrome, "--", "/bin/sh", "-c",
 				`stty raw -echo; printf 'EMPTY>'; while [ ! -e gate ]; do sleep 0.01; done; cat paint; while [ ! -e more ]; do sleep 0.01; done; cat paint paint paint paint; printf 'LATER>'; while [ ! -e most ]; do sleep 0.01; done; cat paint paint paint paint; printf 'LAST>'; exec sleep 100`)
 			w.see("EMPTY>")
 			empty := p.resident(p.daemon())

@@ -54,7 +54,7 @@ func Run(cfg Config) (farewell string, err error) {
 		}
 	}()
 	_, err = p.Run()
-	if m.id != "" && m.attached {
+	if m.attached && m.open == nil {
 		// Bubble Tea leaves the cursor style it set for a blinking block.
 		_, _ = io.WriteString(os.Stdout, ansi.SetCursorStyle(0))
 	}

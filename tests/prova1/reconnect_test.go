@@ -60,19 +60,19 @@ func (w *window) ends(last int) (bottom, top shot) {
 	const mark = "cor fundo 漢字 ação END>"
 	// The text is expected first, which tells whose fault a wrong one is; then
 	// the cursor, painted after it.
-	text := func(g grid) bool { return slices.Equal(numbers(g), run(last-28, last)) && g.row(29) == mark }
+	text := func(g grid) bool { return slices.Equal(numbers(g), run(last-23, last)) && g.row(24) == mark }
 	end := func() {
 		w.expect("the end", text)
 		w.until("the cursor of the end", "biblioteca ou Palco", func() bool {
 			f := w.frame()
-			return text(w.grid()) && f.CursorVisible && f.CursorX == barWidth+6 && f.CursorY == 19 &&
+			return text(w.grid()) && f.CursorVisible && f.CursorX == left(w.cols)+6 && f.CursorY == areaTop+19 &&
 				f.CursorShape == terminal.CursorBar
 		})
 	}
 	end()
 	bottom = w.shot()
 	w.typed(wheel(1500, true))
-	first := func(g grid) bool { return slices.Equal(numbers(g), run(1, 30)) }
+	first := func(g grid) bool { return slices.Equal(numbers(g), run(1, 25)) }
 	w.expect("the first lines", first)
 	w.until("the cursor to hide", "biblioteca ou Palco", func() bool { return first(w.grid()) && !w.frame().CursorVisible })
 	top = w.shot()
@@ -91,7 +91,7 @@ func TestReconectarParado(t *testing.T) {
 				w := p.start("-paint", lines)
 				bottom, top := w.ends(300)
 				closing(w)
-				again := p.run(100, 30)
+				again := p.run(120, 30)
 				bottom2, top2 := again.ends(300)
 				if !sameShot(bottom, bottom2) {
 					p.bad("biblioteca ou Palco", "the end came back different: %s", differ(bottom, bottom2))
@@ -129,11 +129,11 @@ func TestReconectarTrabalhando(t *testing.T) {
 					p.FailNow()
 				}
 				// The cursor is on the last row, after the lines.
-				if got, _ := os.ReadFile(reply); string(got) != "\x1b[30;1R" {
+				if got, _ := os.ReadFile(reply); string(got) != "\x1b[25;1R" {
 					p.bad("biblioteca", "cursor position reply %q", got)
 				}
-				again := p.run(100, 30)
-				again.expect("the end of the work", func(g grid) bool { return slices.Equal(numbers(g), run(n-28, n)) })
+				again := p.run(120, 30)
+				again.expect("the end of the work", func(g grid) bool { return slices.Equal(numbers(g), run(n-23, n)) })
 				again.everyLine(n)
 			})
 		})
@@ -145,17 +145,15 @@ func TestReconectarTrabalhando(t *testing.T) {
 func (w *window) everyLine(n int) {
 	w.Helper()
 	w.typed(wheel(200, true))
-	w.expect("the start", func(g grid) bool { return g.row(0) == "WAITING" && slices.Equal(numbers(g), run(1, 29)) })
+	w.expect("the start", func(g grid) bool { return g.row(0) == "WAITING" && slices.Equal(numbers(g), run(1, 24)) })
 	seen := numbers(w.grid())
 	for seen[len(seen)-1] < n {
 		last := seen[len(seen)-1]
 		next := min(last+3, n)
 		w.typed(wheel(1, false))
-		// The whole view: at the bottom, the cursor's row has no number.
-		whole := run(next-29, next)
-		if next == n {
-			whole = run(n-28, n)
-		}
+		// The whole view: the top moves three lines, and stops where the
+		// cursor's row, which has no number, is the last one.
+		whole := run(min(last+3-24, n-23), next)
 		w.expect("three lines down, in order", func(g grid) bool { return slices.Equal(numbers(g), whole) })
 		seen = append(seen, run(last+1, next)...)
 	}
@@ -174,11 +172,11 @@ func TestReconectarOutroTamanho(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			eachLib(t, "Reconectar (4, outro tamanho, "+name+")", func(p *proof) {
 				w := p.start("-tui")
-				first := sizeScreen(76, 30)
+				first := sizeScreen(85, 25)
 				w.expect("the first screen", func(g grid) bool { return rows(g, first...) })
 				w.quit()
 				again := p.run(size[0], size[1])
-				want := sizeScreen(size[0]-barWidth, size[1])
+				want := sizeScreen(size[0]-left(size[0]), size[1]-chrome)
 				again.expect("the redraw", func(g grid) bool { return rows(g, want...) && again.barClean() })
 			})
 		})

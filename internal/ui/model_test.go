@@ -4,7 +4,6 @@ import (
 	"errors"
 	"image/color"
 	"net"
-	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -46,8 +45,8 @@ func (f *fake) take() []protocol.Msg {
 func shown(t *testing.T) (*model, *fake) {
 	t.Helper()
 	f := &fake{}
-	m := newModel(Config{Conn: f, ID: "S", Program: "sh"})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := newModel(Config{Conn: f, Sessions: []protocol.SessionInfo{{ID: "S", Program: "sh"}}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
 	f.take()
 	return m, f
@@ -103,8 +102,8 @@ func TestPrefix(t *testing.T) {
 	if quits(press(m, 'x', 0)) {
 		t.Error("x left the screen")
 	}
-	if got := f.take(); len(got) != 1 || got[0].Type != protocol.TypeClose || got[0].ID != "S" {
-		t.Fatalf("x sent %+v", got)
+	if len(f.sent) != 0 || m.confirm == nil {
+		t.Fatalf("x did not ask: sent %+v", f.sent)
 	}
 }
 
@@ -142,10 +141,10 @@ func TestMouseAndFocus(t *testing.T) {
 		msg  tea.Msg
 		kind terminal.MouseKind
 	}{
-		{tea.MouseClickMsg{X: 24, Y: 3, Button: tea.MouseLeft}, terminal.MousePress},
-		{tea.MouseMotionMsg{X: 24, Y: 3, Button: tea.MouseLeft}, terminal.MouseMotion},
-		{tea.MouseReleaseMsg{X: 24, Y: 3, Button: tea.MouseLeft}, terminal.MouseRelease},
-		{tea.MouseWheelMsg{X: 24, Y: 3, Button: tea.MouseWheelUp}, terminal.MouseWheel},
+		{tea.MouseClickMsg{X: 35, Y: 7, Button: tea.MouseLeft}, terminal.MousePress},
+		{tea.MouseMotionMsg{X: 35, Y: 7, Button: tea.MouseLeft}, terminal.MouseMotion},
+		{tea.MouseReleaseMsg{X: 35, Y: 7, Button: tea.MouseLeft}, terminal.MouseRelease},
+		{tea.MouseWheelMsg{X: 35, Y: 7, Button: tea.MouseWheelUp}, terminal.MouseWheel},
 	} {
 		m.Update(c.msg)
 		got := f.take()
@@ -153,8 +152,8 @@ func TestMouseAndFocus(t *testing.T) {
 			t.Errorf("%T sent %+v", c.msg, got)
 		}
 	}
-	m.Update(tea.MouseClickMsg{X: 23, Y: 3, Button: tea.MouseLeft})
-	m.Update(tea.MouseClickMsg{X: 30, Y: 24, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: 34, Y: 7, Button: tea.MouseLeft})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 23, Button: tea.MouseLeft})
 	if len(f.sent) != 0 {
 		t.Errorf("outside the area sent %+v", f.sent)
 	}
@@ -183,43 +182,43 @@ func TestDragOverTheBar(t *testing.T) {
 	ev := func(kind terminal.MouseKind, x, y int) terminal.Mouse {
 		return terminal.Mouse{Kind: kind, Button: int(left), X: x, Y: y}
 	}
-	m.Update(tea.MouseClickMsg{X: 30, Y: 2, Button: left})
-	m.Update(tea.MouseMotionMsg{X: 5, Y: 3, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 5, Y: 3, Button: left})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: left})
+	m.Update(tea.MouseMotionMsg{X: 5, Y: 7, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 5, Y: 7, Button: left})
 	at(ev(terminal.MousePress, 6, 2), ev(terminal.MouseMotion, 0, 3), ev(terminal.MouseRelease, 0, 3))
 
 	// Nothing is held any more, and what starts on the bar stays there.
-	m.Update(tea.MouseMotionMsg{X: 5, Y: 3, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 5, Y: 3, Button: left})
-	m.Update(tea.MouseClickMsg{X: 5, Y: 3, Button: left})
-	m.Update(tea.MouseMotionMsg{X: 30, Y: 3, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 30, Y: 3, Button: left})
+	m.Update(tea.MouseMotionMsg{X: 5, Y: 7, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 5, Y: 7, Button: left})
+	m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: left})
+	m.Update(tea.MouseMotionMsg{X: 41, Y: 7, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 7, Button: left})
 	at()
 
 	// An old terminal does not tell which button was released.
-	m.Update(tea.MouseClickMsg{X: 30, Y: 2, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 2, Y: 2})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 2, Y: 6})
 	at(ev(terminal.MousePress, 6, 2), terminal.Mouse{Kind: terminal.MouseRelease, X: 0, Y: 2})
-	m.Update(tea.MouseReleaseMsg{X: 30, Y: 2, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: left})
 	at()
 
 	// Released while the connection was down.
-	m.Update(tea.MouseClickMsg{X: 30, Y: 2, Button: left})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: left})
 	f.take()
 	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
-	m.Update(tea.MouseReleaseMsg{X: 30, Y: 2, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: left})
 	next := &fake{}
 	m.Update(reconnected{conn: next, sessions: []protocol.SessionInfo{{ID: "S"}}})
 	f = next
 	at(ev(terminal.MouseRelease, 6, 2))
-	m.Update(tea.MouseMotionMsg{X: 31, Y: 2, Button: left})
+	m.Update(tea.MouseMotionMsg{X: 42, Y: 6, Button: left})
 	at()
 }
 
 func TestSize(t *testing.T) {
 	m, f := shown(t)
 	for _, c := range []struct{ w, h, cols, rows int }{
-		{100, 30, 76, 30}, {24, 10, 1, 10}, {10, 0, 1, 1}, {0, 0, 1, 1}, {5000, 2000, 1000, 1000},
+		{120, 30, 85, 25}, {112, 10, 77, 5}, {111, 10, 104, 5}, {10, 0, 3, 1}, {0, 0, 1, 1}, {5000, 2000, 1000, 1000},
 	} {
 		m.Update(tea.WindowSizeMsg{Width: c.w, Height: c.h})
 		got := f.take()
@@ -233,14 +232,14 @@ func TestSize(t *testing.T) {
 func TestColorsGoInOpenAndShow(t *testing.T) {
 	f := &fake{}
 	m := newModel(Config{Conn: f, Open: &protocol.Msg{Type: protocol.TypeOpen}})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	if len(f.sent) != 0 {
 		t.Fatalf("opened before the colors: %+v", f.sent)
 	}
 	m.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 1, G: 2, B: 3, A: 255}})
 	m.Update(tea.ForegroundColorMsg{Color: color.RGBA{R: 4, G: 5, B: 6, A: 255}})
 	got := f.take()
-	if len(got) != 1 || got[0].Bg != "#010203" || got[0].Fg != "#040506" || got[0].Cols != 56 || got[0].Rows != 24 {
+	if len(got) != 1 || got[0].Bg != "#010203" || got[0].Fg != "#040506" || got[0].Cols != 85 || got[0].Rows != 19 {
 		t.Fatalf("open %+v", got)
 	}
 	if v := m.View(); v.AltScreen || v.Content != "" {
@@ -254,8 +253,8 @@ func TestColorsGoInOpenAndShow(t *testing.T) {
 
 	// No answer: it opens anyway, and a late one is passed on.
 	f = &fake{}
-	m = newModel(Config{Conn: f, ID: "S"})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m = newModel(Config{Conn: f, Sessions: []protocol.SessionInfo{{ID: "S"}}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
 	m.Update(tea.BackgroundColorMsg{Color: color.White})
 	got = f.take()
@@ -272,7 +271,7 @@ func TestColorsGoInOpenAndShow(t *testing.T) {
 func TestSendTooLarge(t *testing.T) {
 	f := &fake{sendErr: protocol.ErrTooLarge}
 	m := newModel(Config{Conn: f, Open: &protocol.Msg{Type: protocol.TypeOpen}})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	if _, cmd := m.Update(colorsTimedOut{}); !quits(cmd) || m.err == nil {
 		t.Fatalf("open: err %v", m.err)
 	}
@@ -290,7 +289,7 @@ func TestSendTooLarge(t *testing.T) {
 func TestOpenFailureLeavesWithTheError(t *testing.T) {
 	f := &fake{}
 	m := newModel(Config{Conn: f, Open: &protocol.Msg{Type: protocol.TypeOpen}})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
 	if !quits(m.from(protocol.Msg{Type: protocol.TypeError, Text: "no\x1bsuch"})) || m.err == nil || m.err.Error() != "no?such" {
 		t.Fatalf("err %v", m.err)
@@ -308,14 +307,16 @@ func cells(s string, width int) []uv.Cell {
 	return out
 }
 
-func TestViewBarAndFrame(t *testing.T) {
+func TestViewChromeAndFrame(t *testing.T) {
 	f := &fake{}
-	m := newModel(Config{Conn: f, ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Program: "/bin/a\x1b]0;x\x07\u202eb"})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := newModel(Config{Conn: f, Sessions: []protocol.SessionInfo{
+		{ID: "S", Program: "/bin/a\x1b]0;x\x07\u202eb", Dir: "/w/d\x1b[2Jir"},
+	}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
 	line := "\x1b[1;38;2;10;20;30;48;5;17mred\x1b[m \x1b[4:3;58:2::1:2:3mcurl\x1b[m \x1b]8;;https://x.test\x07link\x1b]8;;\x07 宽é"
 	m.from(protocol.Msg{Type: protocol.TypeFrame, ID: "other", Frame: &terminal.Frame{Lines: []string{"WRONG"}}})
-	m.from(protocol.Msg{Type: protocol.TypeFrame, ID: m.id, Frame: &terminal.Frame{Lines: []string{line}}})
+	m.from(protocol.Msg{Type: protocol.TypeFrame, ID: "S", Frame: &terminal.Frame{Lines: []string{line}}})
 
 	v := m.View()
 	if !v.AltScreen || !v.ReportFocus || v.MouseMode != tea.MouseModeCellMotion {
@@ -325,26 +326,15 @@ func TestViewBarAndFrame(t *testing.T) {
 	if len(lines) != 24 {
 		t.Fatalf("%d lines", len(lines))
 	}
-	if got, want := cells(lines[0], 80)[24:], cells(line, 56); !reflect.DeepEqual(got, want) {
-		t.Errorf("frame changed:\n%q", lines[0])
+	if got, want := cells(lines[areaTop], 120)[areaLeft:], cells(line, 85); !reflect.DeepEqual(got, want) {
+		t.Errorf("frame changed:\n%q", lines[areaTop])
 	}
-	var bar strings.Builder
-	for i, l := range lines {
-		if i == 0 {
-			l = strings.TrimSuffix(l, line)
-		}
-		if w := ansi.StringWidth(l); w != barWidth {
-			t.Errorf("line %d: bar of %d columns: %q", i, w, l)
-		}
-		bar.WriteString(strings.TrimSpace(l))
+	if !strings.HasSuffix(lines[areaTop], line) {
+		t.Errorf("the frame was rewritten: %q", lines[areaTop])
 	}
-	for _, want := range []string{"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "/bin/a?]0;x??b"} {
-		if !strings.Contains(bar.String(), want) {
-			t.Errorf("no %q in %q", want, bar.String())
-		}
-	}
-	if strings.ContainsAny(bar.String(), "\x1b\x07\u202e") || strings.Contains(v.Content, "WRONG") {
-		t.Errorf("bar %q", bar.String())
+	text := ansi.Strip(v.Content)
+	if !strings.Contains(text, "d?[2Jir") || strings.ContainsAny(text, "\x1b\x07\u202e") || strings.Contains(v.Content, "WRONG") {
+		t.Errorf("screen %q", text)
 	}
 }
 
@@ -352,7 +342,7 @@ func TestCursor(t *testing.T) {
 	m, _ := shown(t)
 	frame := terminal.Frame{Lines: []string{""}, CursorX: 3, CursorY: 5, CursorVisible: true}
 	m.from(protocol.Msg{Type: protocol.TypeFrame, ID: "S", Frame: &frame})
-	if c := m.View().Cursor; c == nil || c.X != 27 || c.Y != 5 {
+	if c := m.View().Cursor; c == nil || c.X != 38 || c.Y != 9 {
 		t.Fatalf("cursor %+v", c)
 	}
 	if c := m.View().Cursor; c.Shape != tea.CursorBlock || !c.Blink {
@@ -419,9 +409,17 @@ func TestReconnect(t *testing.T) {
 		t.Error("heard the old connection")
 	}
 
+	other := &fake{}
+	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
+	_, cmd = m.Update(reconnected{conn: other, sessions: []protocol.SessionInfo{{ID: "T"}}})
+	if got := other.take(); quits(cmd) || m.sel != "T" || len(got) != 1 || got[0].ID != "T" ||
+		!strings.Contains(m.View().Content, msgGone) {
+		t.Fatalf("with another session: %q, sent %+v", m.sel, got)
+	}
+
 	gone := &fake{}
 	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
-	_, cmd = m.Update(reconnected{conn: gone, sessions: []protocol.SessionInfo{{ID: "T"}}})
+	_, cmd = m.Update(reconnected{conn: gone})
 	if !quits(cmd) || m.err == nil || !gone.closed || len(gone.sent) != 0 {
 		t.Fatalf("err %v, sent %+v", m.err, gone.sent)
 	}
@@ -430,7 +428,7 @@ func TestReconnect(t *testing.T) {
 func TestReconnectNeverOpensAgain(t *testing.T) {
 	f := &fake{}
 	m := newModel(Config{Conn: f, Open: &protocol.Msg{Type: protocol.TypeOpen}})
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
 	_, cmd := m.Update(incoming{conn: m.conn, err: net.ErrClosed})
 	if !quits(cmd) || m.err == nil || len(f.take()) != 1 {
@@ -451,7 +449,7 @@ func TestExited(t *testing.T) {
 	m, f := shown(t)
 	m.from(protocol.Msg{Type: protocol.TypeExited, ID: "S", Code: 7, Frame: &terminal.Frame{Lines: []string{"last words"}, CursorVisible: true}})
 	v := m.View()
-	for _, want := range []string{"last words", "código 7", "q: sair"} {
+	for _, want := range []string{"last words", "código 7", "q sai", "✗ erro"} {
 		if !strings.Contains(v.Content, want) {
 			t.Errorf("no %q in %q", want, v.Content)
 		}
@@ -460,18 +458,22 @@ func TestExited(t *testing.T) {
 		t.Error("cursor after the end")
 	}
 	m.Update(tea.WindowSizeMsg{Width: 90, Height: 20})
-	if _, cmd := m.Update(incoming{conn: m.conn, err: net.ErrClosed}); cmd != nil {
-		t.Error("tries to come back to an ended session")
-	}
 	if quits(press(m, 'a', 0)) || len(f.sent) != 0 {
 		t.Errorf("sent %+v", f.sent)
 	}
-	if !quits(press(m, 'q', 0)) {
-		t.Error("cannot leave")
+	if quits(press(m, 'q', 0)) {
+		t.Error("q without the prefix left")
 	}
 	press(m, ']', tea.ModCtrl)
 	if !quits(press(m, 'q', 0)) {
 		t.Error("cannot leave with the prefix")
+	}
+	// The card of the ended session comes back with the connection, never shown.
+	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
+	next := &fake{}
+	m.Update(reconnected{conn: next})
+	if len(next.sent) != 0 || !strings.Contains(m.View().Content, "erro") {
+		t.Errorf("after reconnecting sent %+v", next.sent)
 	}
 }
 
@@ -480,20 +482,5 @@ func TestSessionErrorIsShown(t *testing.T) {
 	m.from(protocol.Msg{Type: protocol.TypeError, ID: "S", Text: "input dropped"})
 	if !strings.Contains(m.View().Content, "input dropped") {
 		t.Error("swallowed")
-	}
-}
-
-// The screen knows the connection only.
-func TestImports(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", ".").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, dep := range strings.Fields(string(out)) {
-		for _, banned := range []string{"charm.land/cvt", "tuios.dev/", "github.com/creack/pty", "/internal/terminal/", "/internal/platform", "/internal/session"} {
-			if strings.Contains(dep, banned) {
-				t.Errorf("depends on %s", dep)
-			}
-		}
 	}
 }

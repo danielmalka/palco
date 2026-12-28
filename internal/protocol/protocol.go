@@ -9,15 +9,17 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
 // Version is the protocol number. It grows on a breaking change only; hello and
 // close never change shape.
-const Version = 1
+const Version = 2
 
 // MaxMessage is the largest line, without its newline, that is sent or read.
 const MaxMessage = 8 << 20
@@ -33,6 +35,11 @@ const (
 	TypeFocus  = "focus"
 	TypeScroll = "scroll"
 	TypeClose  = "close"
+	// TypeBackground puts the session of ID in the background, or back.
+	TypeBackground = "background"
+	// TypePeek asks for the last lines of the session of ID; the reply has them
+	// in Text, as plain text separated by newlines.
+	TypePeek = "peek"
 )
 
 // Messages the background process sends.
@@ -52,12 +59,44 @@ var (
 	ErrTooLarge  = errors.New("message too large")
 )
 
+// VersionError reports a background process of another protocol. Its text is
+// shown to the user.
+type VersionError struct{ Running int }
+
+func (e *VersionError) Error() string {
+	return fmt.Sprintf("o processo em segundo plano usa o protocolo %d e este palco usa o %d. Nada foi encerrado. "+
+		"Para encerrar as sessões e usar esta versão: palco --encerrar-tudo", e.Running, Version)
+}
+
+// Clean replaces what a terminal could obey or hide, such as control and
+// direction characters, in text that did not come from the screen. Emoji stay
+// whole.
+func Clean(s string) string {
+	const zwj = 0x200d // joins emoji
+	flag := false      // after a black flag, whose tags name a region
+	return strings.Map(func(r rune) rune {
+		tag := flag && r >= 0xe0020 && r <= 0xe007f
+		flag = r == 0x1f3f4 || tag && r != 0xe007f
+		if tag || r == zwj || unicode.IsGraphic(r) {
+			return r
+		}
+		return '?'
+	}, s)
+}
+
 // SessionInfo describes a live session. It leaves the arguments out, which may
 // hold typed text, and both strings are cut short when very long.
 type SessionInfo struct {
 	ID      string `json:"id"`
 	Program string `json:"program"`
 	Dir     string `json:"dir"`
+	// Path is Dir as it was asked for: to open another session there, never to
+	// be drawn, as it may hold what Dir has cleaned away.
+	Path string `json:"path,omitempty"`
+	// Unix time in milliseconds, greater for each session than for the one
+	// opened before it.
+	Started    int64 `json:"started"`
+	Background bool  `json:"background,omitempty"`
 }
 
 // Msg is any message; Type says which fields are meaningful. Unknown fields are
@@ -67,20 +106,21 @@ type Msg struct {
 	Protocol int    `json:"protocol,omitempty"`
 	ID       string `json:"id,omitempty"`
 
-	Argv     []string `json:"argv,omitempty"`
-	Dir      string   `json:"dir,omitempty"`
-	Env      []string `json:"env,omitempty"`
-	Emulator string   `json:"emulator,omitempty"`
-	Cols     int      `json:"cols,omitempty"`
-	Rows     int      `json:"rows,omitempty"`
-	Fg       string   `json:"fg,omitempty"` // #rrggbb, empty when not informed
-	Bg       string   `json:"bg,omitempty"`
+	Argv []string `json:"argv,omitempty"`
+	Dir  string   `json:"dir,omitempty"`
+	Env  []string `json:"env,omitempty"`
+	Cols int      `json:"cols,omitempty"`
+	Rows int      `json:"rows,omitempty"`
+	Fg   string   `json:"fg,omitempty"` // #rrggbb, empty when not informed
+	Bg   string   `json:"bg,omitempty"`
 
 	Key     *terminal.Key   `json:"key,omitempty"`
 	Mouse   *terminal.Mouse `json:"mouse,omitempty"`
-	Text    string          `json:"text,omitempty"` // pasted text, or the error
+	Text    string          `json:"text,omitempty"` // pasted or peeked text, or the error
 	Focused bool            `json:"focused,omitempty"`
 	Delta   int             `json:"delta,omitempty"` // positive = older lines
+
+	Background bool `json:"background,omitempty"`
 
 	Sessions []SessionInfo   `json:"sessions,omitempty"`
 	Frame    *terminal.Frame `json:"frame,omitempty"` // in exited, the last one

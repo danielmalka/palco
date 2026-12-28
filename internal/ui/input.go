@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/danielmalka/palco/internal/protocol"
@@ -9,29 +11,57 @@ import (
 
 const locks = tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
 
-// key handles the prefix, ctrl+], and sends the rest to the program.
+// key drops what quiet.go asks for and acts on the rest.
 func (m *model) key(k tea.Key) tea.Cmd {
+	isPrefix := k.Code == ']' && k.Mod&^locks == tea.ModCtrl
+	// ctrl+c, the prefix and the key after it are asked for on purpose.
+	if isPrefix || m.prefix || k.Code == 'c' && k.Mod&^locks == tea.ModCtrl {
+		m.keyUntil = time.Time{}
+	} else if m.drop(k.Code) {
+		return nil
+	}
+	m.closed = false
+	cmd := m.act(k)
+	if m.closed {
+		m.waitFor(k.Code)
+	}
+	return cmd
+}
+
+// act handles the prefix, ctrl+], and sends the rest to the program.
+func (m *model) act(k tea.Key) tea.Cmd {
 	mod := k.Mod &^ locks
 	isPrefix := k.Code == ']' && mod == tea.ModCtrl
 	m.notice = ""
 	switch {
 	case m.prefix:
 		m.prefix = false
-		if isPrefix {
+		if isPrefix && m.onCLI() {
 			break // twice sends one
 		}
-		if mod == 0 && k.Code == 'q' {
-			return tea.Quit
-		}
-		if mod == 0 && k.Code == 'x' {
-			m.input(protocol.Msg{Type: protocol.TypeClose})
-		}
-		return nil
+		return m.command(k)
 	case isPrefix:
 		m.prefix = true
 		return nil
-	case m.exited && mod == 0 && k.Code == 'q':
-		return tea.Quit
+	case m.confirm != nil && m.target() == nil:
+		m.closeConfirm() // any key: it has nothing left to ask
+		return nil
+	case m.confirm != nil:
+		m.confirmKey(k)
+		return nil
+	case m.help:
+		if k.Code == tea.KeyEscape {
+			m.closeHelp()
+		}
+		return nil
+	case m.screen == screenNew:
+		m.formKey(k)
+		return nil
+	case m.screen == screenBack:
+		m.backKey(k)
+		return nil
+	case !m.onCLI():
+		return nil
 	}
 	m.input(protocol.Msg{Type: protocol.TypeKey, Key: &terminal.Key{
 		Code: k.Code, ShiftedCode: k.ShiftedCode, BaseCode: k.BaseCode,
@@ -41,17 +71,20 @@ func (m *model) key(k tea.Key) tea.Cmd {
 }
 
 // mouse sends an event over the program's area, in its coordinates. A button
-// pressed there stays the program's until released: over the bar or beyond the
-// area it is held at the edge. What starts on the bar never reaches the program.
+// pressed there stays the program's until released: beyond the area it is held
+// at the edge. What starts outside never reaches the program: it is Palco's.
 func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
-	x, y := e.X-barWidth, e.Y
+	x, y := e.X-m.left(), e.Y-areaTop
 	cols, rows := m.area()
-	inside := x >= 0 && x < cols && y >= 0 && y < rows
+	inside := m.onCLI() && x >= 0 && x < cols && y >= 0 && y < rows && e.Y < m.height-1
 	bit := uint16(1) << e.Button
 	held := m.held&bit != 0
 	switch kind {
 	case terminal.MousePress:
-		if !inside || m.down {
+		if !inside && e.Button == tea.MouseLeft {
+			m.press(e.X, e.Y)
+		}
+		if !inside || m.down || m.holding() {
 			return
 		}
 		m.held |= bit
@@ -70,6 +103,14 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 		m.held &^= bit
 	case terminal.MouseWheel:
 		if !inside {
+			if e.X < m.side() && e.Y < m.height-1 && m.confirm == nil && !m.help {
+				switch e.Button {
+				case tea.MouseWheelUp:
+					m.scroll(-1)
+				case tea.MouseWheelDown:
+					m.scroll(1)
+				}
+			}
 			return
 		}
 	}
@@ -89,4 +130,14 @@ func (m *model) releaseHeld() {
 		}
 	}
 	m.held = 0
+}
+
+// press acts on a click on what Palco draws.
+func (m *model) press(x, y int) {
+	if !m.attached || y >= m.height-1 {
+		return
+	}
+	if do := m.chrome(min(m.width, maxSide+m.left()), min(m.height, maxSide+areaTop+1)).hit(x, y); do != nil {
+		do()
+	}
 }
