@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -404,6 +406,40 @@ func daemonPid(t *testing.T, home string) int {
 	return 0
 }
 
+// The emulator asked for is the one that shows the session, also in the next
+// window.
+func TestEmulatorChoice(t *testing.T) {
+	// Only tuios.dev/vt answers DA1 with these attributes.
+	for name, attributes := range map[string]string{"cvt": "?62;1;22;28c", "tuiosvt": "?62;22c"} {
+		t.Run(name, func(t *testing.T) {
+			home := newHome(t)
+			args := []string{"--emulator", name, "--"}
+			if name == "cvt" {
+				args = []string{"--"} // the default
+			}
+			first := run(t, home, false, append(args, "/bin/sh", "-c",
+				`stty raw -echo; printf '\033[c'; head -c `+strconv.Itoa(len(attributes)+2)+` > t; mv t da
+				printf 'HERE '; head -c 3 > t; mv t typed; printf 'GOT'; exec sleep 100`)...)
+			first.see("HERE")
+			file(t, filepath.Join(home, "da"), "\x1b["+attributes)
+			first.typed("abc")
+			first.see("HERE GOT")
+			file(t, filepath.Join(home, "typed"), "abc")
+			before := first.frame()
+			first.typed("\x1dq")
+			first.exit(0)
+
+			again := run(t, home, false)
+			again.see("HERE GOT")
+			if after := again.frame(); !slices.Equal(before.Lines, after.Lines) {
+				t.Errorf("came back as %q, was %q", after.Lines, before.Lines)
+			}
+			again.typed("\x1dq")
+			again.exit(0)
+		})
+	}
+}
+
 // Items 1 and 2: failures leave the terminal untouched and say why.
 func TestCommandLineErrors(t *testing.T) {
 	home := newHome(t)
@@ -418,7 +454,7 @@ func TestCommandLineErrors(t *testing.T) {
 		want string
 		code int
 	}{
-		{[]string{"--emulator", "tuiosvt", "--", "sh"}, "emulador não registrado: tuiosvt", 1},
+		{[]string{"--emulator", "nope", "--", "sh"}, "emulador não registrado: nope", 1},
 		{[]string{"--nope"}, "opção inválida", 1},
 		{[]string{"--"}, "falta o comando", 1},
 		{[]string{"sh"}, "use --", 1},

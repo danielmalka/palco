@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"io"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -44,6 +45,7 @@ type emulator struct {
 func New(size terminal.Size) terminal.Emulator {
 	e := &emulator{vt: cvt.NewEmulator(size.Cols, size.Rows), modes: map[ansi.Mode]bool{}, decoder: ansi.NewParser()}
 	e.vt.SetScrollbackSize(terminal.ScrollbackLines)
+	withoutImages(e.vt)
 	reset := func() { e.text = e.text[:0] }
 	e.decoder.SetHandler(ansi.Handler{
 		Print: func(r rune) {
@@ -68,6 +70,47 @@ func New(size terminal.Size) terminal.Emulator {
 		AltScreen:      func(bool) { e.lost = true },
 	})
 	return e
+}
+
+// withoutImages makes cvt act as a terminal that shows no images, which Palco
+// is. Handlers registered later run first. Kitty graphics and sixel are consumed
+// unanswered and nothing of them is kept: cvt only buffers a sixel while it
+// arrives. The attributes and queries that promise images are answered without
+// them.
+func withoutImages(vt *cvt.Emulator) {
+	reply := func(s string) { _, _ = io.WriteString(vt.InputPipe(), s) }
+	vt.RegisterApcHandler(func(data []byte) bool { return len(data) > 0 && data[0] == 'G' })
+	vt.RegisterDcsHandler(int(ansi.Command(0, 0, 'q')), func(ansi.Params, []byte) bool { return true })
+	// DA1 as cvt's, without 4 (sixel).
+	vt.RegisterCsiHandler('c', func(params ansi.Params) bool {
+		if n, _, _ := params.Param(0, 0); n != 0 {
+			return false
+		}
+		reply(ansi.PrimaryDeviceAttributes(62, 1, 22, 28))
+		return true
+	})
+	// XTSMGRAPHICS: failure, for every item.
+	vt.RegisterCsiHandler(int(ansi.Command('?', 0, 'S')), func(params ansi.Params) bool {
+		item, _, _ := params.Param(0, 0)
+		reply(fmt.Sprintf("\x1b[?%d;3;0S", item))
+		return true
+	})
+	// DECRQM of ?80, sixel display mode: not recognized.
+	vt.RegisterCsiHandler(int(ansi.Command('?', '$', 'p')), func(params ansi.Params) bool {
+		if n, _, _ := params.Param(0, 0); n != 80 {
+			return false
+		}
+		reply(ansi.ReportMode(ansi.DECMode(80), ansi.ModeNotRecognized))
+		return true
+	})
+	// cvt answers DSR 5 with the private form, CSI ? 0 n.
+	vt.RegisterCsiHandler('n', func(params ansi.Params) bool {
+		if n, _, _ := params.Param(0, 0); n != 5 {
+			return false
+		}
+		reply("\x1b[0n")
+		return true
+	})
 }
 
 // Write holds back only an unfinished rune, at most 3 bytes: nothing can be

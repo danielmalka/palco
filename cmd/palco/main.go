@@ -14,6 +14,7 @@ import (
 	"github.com/danielmalka/palco/internal/session"
 	"github.com/danielmalka/palco/internal/terminal"
 	"github.com/danielmalka/palco/internal/terminal/cvtterm"
+	"github.com/danielmalka/palco/internal/terminal/tuiosvt"
 	"github.com/danielmalka/palco/internal/ui"
 )
 
@@ -23,7 +24,7 @@ const usage = `uso:
 dentro: ctrl+] q sai, ctrl+] x encerra a sessão, ctrl+] ctrl+] envia ctrl+]`
 
 func main() {
-	session.Emulators = map[string]func(terminal.Size) terminal.Emulator{"cvt": cvtterm.New}
+	session.Emulators = map[string]func(terminal.Size) terminal.Emulator{"cvt": cvtterm.New, "tuiosvt": tuiosvt.New}
 	// daemon is internal: the screen starts it.
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {
