@@ -24,6 +24,10 @@ dentro: ctrl+] ? mostra os atalhos, ctrl+] q sai sem encerrar nada`
 
 func main() {
 	session.NewEmulator = cvtterm.New
+	// statusline is internal: Claude Code runs it, at every answer.
+	if len(os.Args) > 1 && os.Args[1] == "statusline" {
+		os.Exit(statusline(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	// daemon is internal: the screen starts it.
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {

@@ -48,6 +48,7 @@ func shown(t *testing.T) (*model, *fake) {
 	m := newModel(Config{Conn: f, Sessions: []protocol.SessionInfo{{ID: "S", Program: "sh"}}})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
+	m.visit(m.sel) // from the overview, where the window opens, to the session
 	f.take()
 	return m, f
 }
@@ -314,6 +315,7 @@ func TestViewChromeAndFrame(t *testing.T) {
 	}})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(colorsTimedOut{})
+	m.visit(m.sel)
 	line := "\x1b[1;38;2;10;20;30;48;5;17mred\x1b[m \x1b[4:3;58:2::1:2:3mcurl\x1b[m \x1b]8;;https://x.test\x07link\x1b]8;;\x07 宽é"
 	m.from(protocol.Msg{Type: protocol.TypeFrame, ID: "other", Frame: &terminal.Frame{Lines: []string{"WRONG"}}})
 	m.from(protocol.Msg{Type: protocol.TypeFrame, ID: "S", Frame: &terminal.Frame{Lines: []string{line}}})

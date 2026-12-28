@@ -16,8 +16,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/creack/pty"
 
+	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/session"
 	"github.com/danielmalka/palco/internal/terminal"
@@ -133,7 +133,7 @@ func run(t *testing.T, dir string, mute bool, args ...string) *window {
 	w.cmd.Dir = dir
 	w.cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 	var err error
-	if w.pty, err = pty.StartWithSize(w.cmd, &pty.Winsize{Cols: 120, Rows: 30}); err != nil {
+	if w.pty, err = platform.StartPTY(w.cmd, 120, 30); err != nil {
 		t.Fatal(err)
 	}
 	read := make(chan struct{})
@@ -306,12 +306,12 @@ func TestScreenEndToEnd(t *testing.T) {
 		"a\x1b[13;2u\x1b[99;5u\x1b[99;3u\x1b[93;5u\x1b[200~x\ry\x1dq\x1b[201~"+
 			"\x1b[<0;6;5M\x1b[<0;7;5m\x1b[<64;6;5M\x1b[O\x1b[I")
 
-	if err := pty.Setsize(w.pty, &pty.Winsize{Cols: 90, Rows: 20}); err != nil {
+	if err := platform.SetSize(w.pty, 90, 20); err != nil {
 		t.Fatal(err)
 	}
 	file(t, filepath.Join(home, "size"), "15 83\n")
-	for _, cols := range []uint16{10, 90} {
-		if err := pty.Setsize(w.pty, &pty.Winsize{Cols: cols, Rows: 20}); err != nil {
+	for _, cols := range []int{10, 90} {
+		if err := platform.SetSize(w.pty, cols, 20); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -336,6 +336,7 @@ func TestSessionsAcrossWindows(t *testing.T) {
 	<-first.done
 
 	second := run(t, home, false)
+	second.toSession()
 	second.see("HERE")
 	liveSessions(t) // takes over from second
 	second.exit(0)
@@ -344,6 +345,7 @@ func TestSessionsAcrossWindows(t *testing.T) {
 	}
 
 	third := run(t, home, false)
+	third.toSession()
 	third.see("HERE")
 	third.typed("\r")
 	third.see("terminou: código 3")
@@ -424,8 +426,11 @@ func TestNextWindowShowsTheSameScreen(t *testing.T) {
 	first.exit(0)
 
 	again := run(t, home, false)
+	again.toSession()
 	again.see("HERE GOT")
-	if after := again.frame(); !slices.Equal(before.Lines, after.Lines) {
+	// Cell by cell: coming from the overview, the renderer may leave another text
+	// color on a blank, which nothing shows.
+	if after := again.frame(); !slices.EqualFunc(before.Lines, after.Lines, sameCells) {
 		t.Errorf("came back as %q, was %q", after.Lines, before.Lines)
 	}
 	again.typed("\x1dq")

@@ -15,8 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
-
+	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/session"
 	"github.com/danielmalka/palco/internal/terminal"
@@ -60,6 +59,7 @@ func TestTerminalRestored(t *testing.T) {
 	t.Setenv("PALCO_TEST_PANIC", "1")
 	w := run(t, home, false)
 	t.Setenv("PALCO_TEST_PANIC", "")
+	w.toSession()
 	w.see("HERE")
 	w.typed("a")
 	w.exit(1)
@@ -262,14 +262,14 @@ func TestOuterTerminalGone(t *testing.T) {
 	for name, controlling := range map[string]bool{"hangup": true, "errors only": false} {
 		t.Run(name, func(t *testing.T) {
 			home := newHome(t)
-			master, tty, err := pty.Open()
+			master, tty, err := platform.OpenPTY()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := pty.Setsize(master, &pty.Winsize{Cols: 100, Rows: 30}); err != nil {
+			if err := platform.SetSize(master, 100, 30); err != nil {
 				t.Fatal(err)
 			}
-			// Setsize left the descriptor blocking, and Close would wait for
+			// The descriptor is blocking, and Close would wait for
 			// the pending Read: only a non-blocking one hangs up at once.
 			fd, err := syscall.Dup(int(master.Fd()))
 			if err != nil {

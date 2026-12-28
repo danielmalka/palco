@@ -63,6 +63,7 @@ type Mouse struct {
 type Status struct {
 	State string // working, idle, done, blocked, error or empty
 	Busy  bool   // something of the program is working or blocked
+	Note  string // what a blocked program says it waits for; as it came, not cleaned
 }
 
 // Emulator is a terminal emulator. The caller serializes every method but Read,

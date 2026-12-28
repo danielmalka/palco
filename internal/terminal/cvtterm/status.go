@@ -2,7 +2,9 @@ package cvtterm
 
 import (
 	"bytes"
+	"cmp"
 	"io"
+	"strings"
 
 	"charm.land/cvt"
 	"tuios.dev/progstatus"
@@ -11,8 +13,10 @@ import (
 )
 
 // status keeps the reports of the program, OSC 7501. They are output of a
-// program, so not trusted: the store bounds how many records there are and the
-// free texts, which Palco does not show, are not kept.
+// program, so not trusted: the store bounds how many records there are, and of
+// the free texts only the start of a blocked record's message is kept.
+const maxNote = 512 // bytes of a blocked record's message
+
 type status struct {
 	records progstatus.Store
 	last    terminal.Status
@@ -26,7 +30,12 @@ func (s *status) watch(vt *cvt.Emulator) {
 			// A program may only report after this reply.
 			_, _ = io.WriteString(vt.InputPipe(), progstatus.QueryReply+"\x1b\\")
 		} else if r, ok := progstatus.Parse(body, progstatus.SequenceLen(len(data), false)); ok {
-			r.Msg, r.Title = "", ""
+			r.Title = ""
+			if r.State != progstatus.Blocked {
+				r.Msg = ""
+			} else if len(r.Msg) > maxNote {
+				r.Msg = strings.Clone(strings.ToValidUTF8(r.Msg[:maxNote], ""))
+			}
 			s.stale = s.records.Apply(r, 0) || s.stale
 		}
 		return true
@@ -61,6 +70,8 @@ func (s *status) current() terminal.Status {
 			next.State = string(r.State)
 		}
 		blocked = blocked || r.State == progstatus.Blocked
+		// The root comes first, so its message wins.
+		next.Note = cmp.Or(next.Note, r.Msg)
 		next.Busy = next.Busy || r.State == progstatus.Blocked || r.State == progstatus.Working
 	}
 	if blocked {

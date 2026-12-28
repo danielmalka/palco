@@ -42,6 +42,11 @@ const (
 	TypePeek = "peek"
 )
 
+// TypeReport is sent by a program inside the session of ID, about itself, in
+// Model, Used, Window, Percent and Topic. It needs no hello and gets no reply, and does
+// not replace the screen.
+const TypeReport = "report"
+
 // Messages the background process sends.
 const (
 	TypeSessions = "sessions"
@@ -102,6 +107,16 @@ type SessionInfo struct {
 	State string `json:"state,omitempty"`
 	Busy  bool   `json:"busy,omitempty"` // something of it is working or blocked
 	Topic string `json:"topic,omitempty"`
+	// Model is empty and Window 0 when the program did not tell them.
+	Model  string `json:"model,omitempty"`
+	Used   int    `json:"used,omitempty"`   // tokens of the context
+	Window int    `json:"window,omitempty"` // tokens the context holds
+	// Percent of the context used, as the program counts it, which may be over
+	// a part of the window. It means something only with a Window.
+	Percent int `json:"percent,omitempty"`
+	// Note is what a blocked program says it waits for, cleaned and short. It
+	// is shown and never recorded.
+	Note string `json:"note,omitempty"`
 }
 
 // Msg is any message; Type says which fields are meaningful. Unknown fields are
@@ -127,9 +142,26 @@ type Msg struct {
 
 	Background bool `json:"background,omitempty"`
 
+	// In a report.
+	Model   string `json:"model,omitempty"`
+	Used    int    `json:"used,omitempty"`
+	Window  int    `json:"window,omitempty"`
+	Percent int    `json:"percent,omitempty"`
+	Topic   string `json:"topic,omitempty"`
+
 	Sessions []SessionInfo   `json:"sessions,omitempty"`
-	Frame    *terminal.Frame `json:"frame,omitempty"` // in exited, the last one
-	Code     int             `json:"code,omitempty"`  // exit code, 128+n for signal n
+	Frame    *terminal.Frame `json:"frame,omitempty"`    // in exited, the last one
+	Code     int             `json:"code,omitempty"`     // exit code, 128+n for signal n
+	Activity []Event         `json:"activity,omitempty"` // in sessions, oldest first
+}
+
+// Event is one change of a session, as the background process saw it.
+type Event struct {
+	At      int64  `json:"at"` // Unix time in milliseconds
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Kind    string `json:"kind"` // of the program, a provider.Kind
+	What    string `json:"what"` // one of a fixed set of texts
 }
 
 // Conn sends and receives messages. Send is safe for concurrent use; Recv must

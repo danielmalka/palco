@@ -29,13 +29,15 @@ type server struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	early    map[string]told // reports of the sessions being opened
 	ended    map[string]bool // input still on its way to these is ignored
 	clients  map[*client]bool
 	screen   *client // the connection that said hello last
 	used     bool    // a connection arrived, or startGrace passed
 	closing  bool
-	starting int   // opens in flight
-	started  int64 // of the last session opened
+	starting int              // opens in flight
+	started  int64            // of the last session opened
+	activity []protocol.Event // the last ones, in memory only
 
 	opening, running, writers sync.WaitGroup
 }
@@ -200,6 +202,7 @@ func (srv *server) supervise(s *session) {
 	defer srv.mu.Unlock()
 	delete(srv.sessions, s.id)
 	srv.ended[s.id] = true
+	srv.record(s, "saiu")
 	if srv.screen != nil {
 		if srv.screen.shown == s {
 			srv.screen.shown = nil

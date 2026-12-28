@@ -26,13 +26,14 @@ var three = []protocol.SessionInfo{
 	info("mid", "/bin/bash", "/w/estudio-pipa", 20),
 }
 
-// window is a screen of the given size showing sessions.
+// window is a screen of the given size showing sessions, past the overview.
 func window(t *testing.T, w, h int, sessions ...protocol.SessionInfo) (*model, *fake) {
 	t.Helper()
 	f := &fake{}
 	m := newModel(Config{Conn: f, Sessions: sessions})
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	m.Update(colorsTimedOut{})
+	m.visit(m.sel)
 	f.take()
 	return m, f
 }
@@ -94,7 +95,7 @@ func TestCards(t *testing.T) {
 	}
 	right := func(y int) string { return ansi.Cut(rows[y], sideWidth+1, 140) }
 	for y, want := range map[int]string{
-		0:  "  Sessão   Segundo plano",
+		0:  "  Geral   Sessão   Segundo plano",
 		1:  strings.Repeat("─", 105),
 		2:  " ✻ modelo: sem dado  loja-aurora  ? sem dado",
 		3:  strings.Repeat("─", 105),
@@ -111,7 +112,7 @@ func TestCards(t *testing.T) {
 		x, y   int
 		fg, bg any
 	}{
-		{1, 0, colBlue, colSide}, {36, 0, colBase, colBlue}, {10, 2, colDim, colSel}, {10, 8, colDim, colSide}, {34, 10, colDim, colBase},
+		{1, 0, colBlue, colSide}, {36, 0, colText, colSel}, {44, 0, colBase, colBlue}, {10, 2, colDim, colSel}, {10, 8, colDim, colSide}, {34, 10, colDim, colBase},
 		{2, 3, colOrange, colSel}, {2, 15, colCyan, colSide}, {5, 39, colDim, colSel},
 	} {
 		s := cellAt(m, c.x, c.y).Style

@@ -32,6 +32,7 @@ const (
 	maxText    = 4096
 	peekLines  = 6
 	maxTopic   = 256
+	maxNote    = 256
 )
 
 // clip cuts s to at most n bytes of valid text, without keeping the rest.
@@ -84,6 +85,7 @@ type session struct {
 	// background is guarded by server.mu.
 	background bool
 	report     report      // guarded by server.mu
+	told       told        // guarded by server.mu
 	peeking    atomic.Bool // a peek is on its way
 	srv        *server
 	proc       *platform.Process
@@ -247,6 +249,7 @@ func (s *session) read() {
 				// Cut before it is worked on: a title may be megabytes.
 				title := plain(provider.Topic(kind, clip(e.Title(), maxText)))
 				next = report{e.Status(), clip(title, maxTopic)}
+				next.Note = clip(strings.TrimSpace(plain(next.Note)), maxNote)
 			})
 			s.srv.changed(s)
 			if next != last {

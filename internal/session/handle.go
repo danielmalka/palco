@@ -1,12 +1,15 @@
 package session
 
 import (
+	"cmp"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +30,10 @@ const (
 func (srv *server) handle(c *client, m protocol.Msg) {
 	if m.Type == protocol.TypeHello {
 		srv.hello(c)
+		return
+	}
+	if m.Type == protocol.TypeReport {
+		srv.takeReport(m)
 		return
 	}
 	if !c.greeted {
@@ -76,15 +83,21 @@ func (srv *server) hello(c *client) {
 	}
 	srv.screen, c.greeted = c, true
 	c.push(srv.list())
+	// Connect hands on the sessions only: the activity comes in a list after it.
+	if len(srv.activity) > 0 {
+		c.relist()
+	}
 }
 
 // list is the sessions message. The caller holds mu.
 func (srv *server) list() protocol.Msg {
-	m := protocol.Msg{Type: protocol.TypeSessions, Protocol: protocol.Version}
+	m := protocol.Msg{Type: protocol.TypeSessions, Protocol: protocol.Version, Activity: slices.Clone(srv.activity)}
 	for _, s := range srv.sessions {
 		m.Sessions = append(m.Sessions, protocol.SessionInfo{
 			ID: s.id, Program: s.program, Dir: s.dir, Path: s.path, Started: s.started, Background: s.background,
-			State: s.report.State, Busy: s.report.Busy, Topic: s.report.topic,
+			State: s.report.State, Busy: s.report.Busy, Topic: cmp.Or(s.told.topic, s.report.topic),
+			Model: s.told.model, Used: s.told.used, Window: s.told.window, Percent: s.told.percent,
+			Note: s.report.Note,
 		})
 	}
 	return m
@@ -102,6 +115,9 @@ func (srv *server) notify() {
 func (srv *server) reported(s *session, r report) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
+	if srv.sessions[s.id] == s {
+		srv.record(s, happened(s.report.State, r.State))
+	}
 	s.report = r
 	if srv.screen != nil && srv.sessions[s.id] == s {
 		srv.screen.relist()
@@ -176,7 +192,13 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 	// Deferred first, so that it runs after mu is unlocked below. Until then the
 	// new session also counts as starting, which only errs on the refusing side.
 	defer srv.release()
-	proc, err := platform.Start(m.Argv, m.Dir, m.Env, m.Cols, m.Rows)
+	id := rand.Text()
+	// Before the program starts, which may report at once. It runs after mu is
+	// unlocked below.
+	srv.expect(id)
+	defer srv.forget(id)
+	argv, env, warnings := launch(id, m)
+	proc, err := platform.Start(argv, m.Dir, env, m.Cols, m.Rows)
 	if err != nil {
 		return err
 	}
@@ -188,6 +210,7 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 		return err
 	}
 	s := newSession(srv, m, emu, proc)
+	s.id = id // the one its program was given
 	// Nothing reads Emulator yet: setting colors sends nothing before the
 	// program has asked for reports.
 	s.with(func(e terminal.Emulator) { s.setColors(e, fg, bg) })
@@ -197,9 +220,14 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 	// The screen orders by it, so no two are the same.
 	srv.started = max(time.Now().UnixMilli(), srv.started+1)
 	s.started = srv.started
+	s.told = srv.early[id]
 	srv.sessions[s.id] = s
 	srv.running.Add(1)
 	c.push(protocol.Msg{Type: protocol.TypeOpened, ID: s.id})
+	// After opened, so that it is about a session the screen shows.
+	for _, w := range warnings {
+		c.fail(s.id, w)
+	}
 	go srv.supervise(s)
 	// After opened; also for a screen that took over meanwhile.
 	srv.notify()

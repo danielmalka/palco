@@ -39,13 +39,46 @@ func (c *card) kind() provider.Kind { return provider.Of(c.Program) }
 
 func (c *card) project() string { return filepath.Base(c.Dir) }
 
-// model is the model line: no program tells its model yet, and a shell has none.
+// model is the model line; a shell has no model.
 func (c *card) model() string {
-	if c.kind() == provider.Shell {
+	switch {
+	case c.kind() == provider.Shell:
 		return filepath.Base(c.Program)
+	case c.Model != "":
+		return c.Model
 	}
 	return "modelo: " + noData
 }
+
+// context is how much of its context the session used, as the program counts
+// it: the percentage, the bar of eight blocks and its color. ok is false when the program did not tell.
+func (c *card) context() (percent int, bar string, col color.Color, ok bool) {
+	if c.Window <= 0 || c.Used < 0 || c.Used > c.Window || c.Percent < 0 || c.Percent > 100 {
+		return 0, "", nil, false
+	}
+	percent = c.Percent
+	full := (percent*8 + 50) / 100
+	if percent > 0 {
+		full = max(full, 1)
+	}
+	col = colGreen
+	if percent >= 70 {
+		col = colAmber
+	}
+	return percent, "ctx " + strings.Repeat("█", full) + strings.Repeat("░", 8-full), col, true
+}
+
+// figures is the percentage and the tokens used. The window is said only when
+// they give that percentage: it may be counted over a smaller one.
+func (c *card) figures(percent int) string {
+	s := fmt.Sprintf("%d%% %s", percent, thousands(c.Used))
+	if off := percent*c.Window - c.Used*100; off > -c.Window && off < c.Window {
+		s += "/" + thousands(c.Window)
+	}
+	return s
+}
+
+func thousands(n int) string { return fmt.Sprintf("%dk", (n+500)/1000) }
 
 // needs reports that the program waits for the owner.
 func (c *card) needs() bool { return !c.exited && c.State == "blocked" }
@@ -219,7 +252,11 @@ func (m *model) drawIcon(g *grid, c *card, y int) {
 	g.text(1, y, provider.Symbol(c.kind()), bold(providerColor(c.kind())), 1)
 	symbol, _, color := c.state()
 	g.text(3, y, symbol, m.blink(c, bold(color)), 1)
-	g.text(1, y+1, "--", fg(colDim), 2)
+	used := "--"
+	if percent, _, _, ok := c.context(); ok {
+		used = fmt.Sprintf("%d%%", percent)
+	}
+	g.text(1, y+1, used, fg(colDim), 4)
 	g.click(0, y, railWidth, 2, func() { m.visit(id) })
 }
 
@@ -244,7 +281,7 @@ func (m *model) drawCard(g *grid, c *card, y int) {
 	}
 	g.text(2, line, provider.Symbol(c.kind()), bold(providerColor(c.kind())), 1)
 	model := bold(colText)
-	if c.kind() != provider.Shell {
+	if c.kind() != provider.Shell && c.Model == "" {
 		model = fg(colDim)
 	}
 	g.text(4, line, c.model(), model, 24)
@@ -256,7 +293,12 @@ func (m *model) drawCard(g *grid, c *card, y int) {
 		}
 		g.text(2, y+2+i, text, st, textWidth)
 	}
-	g.text(2, y+h-3, "contexto: "+noData, fg(colDim), textWidth)
+	if percent, bar, col, ok := c.context(); ok {
+		g.text(2, y+h-3, bar, fg(col), textWidth)
+		g.text(15, y+h-3, c.figures(percent), fg(colDim), textWidth-13)
+	} else {
+		g.text(2, y+h-3, "contexto: "+noData, fg(colDim), textWidth)
+	}
 	symbol, word, color := c.state()
 	g.text(2, y+h-2, symbol+" "+word, m.blink(c, bold(color)), textWidth)
 	g.click(1, y, cardWidth, h, func() { m.visit(id) })

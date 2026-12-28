@@ -67,8 +67,10 @@ func (m *model) list(sessions []protocol.SessionInfo) {
 	slices.SortFunc(hidden, newest)
 	m.cards, m.hidden = next, hidden
 	m.backFollow()
-	if m.index(m.want) >= 0 {
-		m.choose(m.want)
+	switch {
+	case m.index(m.want) >= 0:
+		m.arrive()
+	case m.want != "" && !listed(sessions, m.want): // it will not come
 		m.want = ""
 	}
 	if m.index(m.sel) >= 0 || m.open != nil && m.sel == "" {
@@ -95,8 +97,8 @@ func (m *model) opened(id string, asked *protocol.Msg) {
 
 // visit is the owner asking for a session: it comes to the front.
 func (m *model) visit(id string) {
-	m.screen, m.asked = screenSession, nil
-	m.quietUntil, m.keyUntil = time.Time{}, time.Time{} // asked for: nothing to drop
+	m.screen, m.asked, m.want = screenSession, nil, ""
+	m.quietUntil, m.keyUntil, m.clickUntil = time.Time{}, time.Time{}, time.Time{} // asked for: nothing to drop
 	m.choose(id)
 	m.reveal() // also when it was shown already and the wheel took it away
 }
@@ -152,6 +154,9 @@ func (m *model) command(k tea.Key) tea.Cmd {
 	case k.Code == 'r':
 		m.help = false
 		m.openBack()
+	case k.Code == 'g':
+		m.help = false
+		m.openOverview()
 	case k.Code == 'x' && m.screen == screenBack:
 		m.endBack()
 	case k.Code == 'x' && m.screen == screenSession:

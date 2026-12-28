@@ -44,6 +44,7 @@ func run() {
 		done  = flag.String("done", "", "file created after everything")
 		steps = flag.String("replay", "", "file whose lines are written, one for each Enter received")
 	)
+	flag.String("settings", "", "given by palco to a program named claude; ignored")
 	flag.Parse()
 	if _, err := term.MakeRaw(os.Stdin.Fd()); err != nil {
 		fail(err)

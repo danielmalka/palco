@@ -9,9 +9,6 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"unsafe"
-
-	"github.com/creack/pty"
 )
 
 // Process is a program running on its own pseudoterminal, as the leader of its
@@ -34,7 +31,7 @@ func Start(argv []string, dir string, env []string, cols, rows int) (*Process, e
 	// A nil Env would hand the caller's environment to the program. Of a
 	// repeated name exec keeps the last, so this PWD replaces the asker's.
 	cmd := &exec.Cmd{Path: path, Args: argv, Dir: dir, Env: append(append([]string{}, env...), "PWD="+dir)}
-	master, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	master, err := StartPTY(cmd, cols, rows)
 	if err != nil {
 		return nil, fmt.Errorf("start %s: %w", argv[0], err)
 	}
@@ -95,23 +92,8 @@ func (p *Process) Write(b []byte) (int, error) { return p.tty.Write(b) }
 // Close closes the terminal.
 func (p *Process) Close() error { return p.tty.Close() }
 
-// Resize changes the terminal size. It does not use pty.Setsize, which would
-// put the descriptor back in blocking mode.
-func (p *Process) Resize(cols, rows int) error {
-	conn, err := p.tty.SyscallConn()
-	if err != nil {
-		return err
-	}
-	size := pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}
-	var errno syscall.Errno
-	err = conn.Control(func(fd uintptr) {
-		_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&size)))
-	})
-	if err == nil && errno != 0 {
-		err = errno
-	}
-	return err
-}
+// Resize changes the terminal size.
+func (p *Process) Resize(cols, rows int) error { return SetSize(p.tty, cols, rows) }
 
 // Hangup sends SIGHUP to the process group.
 func (p *Process) Hangup() { p.signal(syscall.SIGHUP) }
