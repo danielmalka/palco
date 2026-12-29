@@ -422,7 +422,7 @@ func (m *model) compose(g *grid, views []view, y, w int) string {
 			text = ansi.Truncate(text, room, "")
 		}
 		line.WriteString(g.span(y, at, a.x))
-		line.WriteString(text)
+		line.WriteString(m.highlight(v.id, y-a.y, text))
 		at = a.x + room
 		if at < w {
 			line.WriteString(strings.Repeat(" ", max(0, room-ansi.StringWidth(text))))

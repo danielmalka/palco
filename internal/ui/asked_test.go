@@ -64,8 +64,8 @@ func TestDoubleClickThatOpens(t *testing.T) {
 				t.Errorf("%s, background %v: typed %q to %q", name, back, text, ids)
 			}
 			pass(200 * ms)
-			click(m, 130, 20)
-			if got := f.take(); len(got) != 1 || got[0].Type != protocol.TypeMouse {
+			tap(m, 130, 20)
+			if got := f.take(); len(got) != 2 || got[0].Type != protocol.TypeMouse {
 				t.Errorf("%s, background %v: a later click sent %+v", name, back, got)
 			}
 		}

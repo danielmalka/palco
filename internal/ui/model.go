@@ -161,6 +161,7 @@ type model struct {
 	closed       bool           // the last key closed a dialog or a form
 	held         uint16         // mouse buttons pressed in the area, one bit each
 	last         terminal.Mouse // the last mouse event sent
+	marked       *selection     // the left button held on a pane
 
 	// A timer runs only while a card needs the owner.
 	blinking, faded bool
@@ -293,13 +294,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case hushed:
 		m.warning = ""
 	case tea.MouseClickMsg:
-		m.mouse(terminal.MousePress, msg.Mouse())
+		return m.mouse(terminal.MousePress, msg.Mouse())
 	case tea.MouseReleaseMsg:
-		m.mouse(terminal.MouseRelease, msg.Mouse())
+		return m.mouse(terminal.MouseRelease, msg.Mouse())
 	case tea.MouseMotionMsg:
-		m.mouse(terminal.MouseMotion, msg.Mouse())
+		return m.mouse(terminal.MouseMotion, msg.Mouse())
 	case tea.MouseWheelMsg:
-		m.mouse(terminal.MouseWheel, msg.Mouse())
+		return m.mouse(terminal.MouseWheel, msg.Mouse())
 	case tea.FocusMsg:
 		m.blurred = false
 		m.input(protocol.Msg{Type: protocol.TypeFocus, Focused: true})

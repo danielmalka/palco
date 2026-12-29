@@ -24,7 +24,7 @@ func TestDoubleClickOnCardThatDivides(t *testing.T) {
 		after []string // of a click later on the same cell
 		focus string
 	}{
-		{"right", 0, 20, nil, "S"}, {"left", 1, 20, []string{"mouse U"}, "U"},
+		{"right", 0, 20, nil, "S"}, {"left", 1, 20, []string{"mouse U", "mouse U"}, "U"},
 		// Left of the rail, where the same line may be the icon of another.
 		{"rail", 0, 3, nil, "W"},
 	} {
@@ -52,17 +52,17 @@ func TestDoubleClickOnCardThatDivides(t *testing.T) {
 				}
 			}
 			f.take()
-			click(m, x, y)
+			tap(m, x, y)
 			if !m.split.has("U") || !m.narrow() || m.sel != "U" {
 				t.Fatalf("divided %v, focus %s, at %d,%d", m.split.ids, m.sel, x, y)
 			}
 			pass(100 * ms)
-			click(m, x, y)
+			tap(m, x, y)
 			if got := toPrograms(f.take()); m.sel != "U" || len(got) != 0 {
 				t.Errorf("second click: %v, focus %s", got, m.sel)
 			}
 			pass(doubleClick)
-			click(m, x, y)
+			tap(m, x, y)
 			if got := toPrograms(f.take()); m.sel != c.focus || !slices.Equal(got, c.after) {
 				t.Errorf("later: %v, focus %s", got, m.sel)
 			}

@@ -36,7 +36,7 @@ func sentAfter(m *model, f *fake) []protocol.Msg {
 	f.take()
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.PasteMsg{Content: "x"})
-	m.Update(tea.MouseClickMsg{X: 60, Y: 30, Button: tea.MouseLeft})
+	tap(m, 60, 30)
 	return f.take()
 }
 
@@ -59,7 +59,7 @@ func TestEndedUnderTheDialog(t *testing.T) {
 		t.Errorf("leaked: %+v", got)
 	}
 	pass(time.Second)
-	if got := sentAfter(m, f); len(got) != 3 {
+	if got := sentAfter(m, f); len(got) != 4 {
 		t.Errorf("after the pause: %+v", got)
 	}
 }
@@ -126,7 +126,7 @@ func TestPauseOnUnaskedChange(t *testing.T) {
 	} {
 		m, f := window(t, 140, 40, three...)
 		ask(m)
-		if got := sentAfter(m, f); len(got) != 3 {
+		if got := sentAfter(m, f); len(got) != 4 {
 			t.Errorf("%s: sent %+v", name, got)
 		}
 	}
@@ -217,8 +217,8 @@ func TestClosedByTheOwner(t *testing.T) {
 		closing(m)
 		f.take()
 		m.Update(tea.PasteMsg{Content: "x"})
-		m.Update(tea.MouseClickMsg{X: 60, Y: 30, Button: tea.MouseLeft})
-		if got := f.take(); len(got) != 2 {
+		tap(m, 60, 30)
+		if got := f.take(); len(got) != 3 {
 			t.Errorf("%s: paste and click sent %+v", name, got)
 		}
 		// Typing at once, 30 ms apart, arrives whole, Esc included after it.

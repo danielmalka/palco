@@ -38,7 +38,7 @@ func in(m *model, id string) (int, int) {
 
 func clickIn(m *model, id string) {
 	x, y := in(m, id)
-	click(m, x, y)
+	tap(m, x, y)
 }
 
 // toPrograms is what was sent to a program: kind and session.
@@ -82,9 +82,9 @@ func TestInputGoesToTheFocusedPaneOnly(t *testing.T) {
 		if got := f.take(); len(got) != 0 {
 			t.Errorf("over the other: %+v", got)
 		}
-		click(m, x, y)
-		mouse(m, tea.MouseMotionMsg{X: ox, Y: oy, Button: tea.MouseLeft})
-		mouse(m, tea.MouseReleaseMsg{X: ox, Y: oy, Button: tea.MouseLeft})
+		mouse(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight})
+		mouse(m, tea.MouseMotionMsg{X: ox, Y: oy, Button: tea.MouseRight})
+		mouse(m, tea.MouseReleaseMsg{X: ox, Y: oy, Button: tea.MouseRight})
 		if got := toPrograms(f.take()); !slices.Equal(got, []string{"mouse " + id, "mouse " + id, "mouse " + id}) {
 			t.Errorf("held: %v", got)
 		}
@@ -141,7 +141,7 @@ func TestFocusByClick(t *testing.T) {
 	}
 	pass(ms)
 	clickIn(m, "S")
-	if got := toPrograms(f.take()); !slices.Equal(got, []string{"mouse S"}) {
+	if got := toPrograms(f.take()); !slices.Equal(got, []string{"mouse S", "mouse S"}) {
 		t.Errorf("after it: %v", got)
 	}
 }
@@ -175,13 +175,13 @@ func TestAreaByEvent(t *testing.T) {
 	f.take()
 	press(m, 'a', 0)
 	m.Update(tea.PasteMsg{Content: "x"})
-	click(m, 100, 10)
+	tap(m, 100, 10)
 	if got := toPrograms(f.take()); m.sel != "T" || !slices.Equal(got, []string{"key T", "paste T"}) {
 		t.Errorf("during the pause: %v, focus %s", got, m.sel)
 	}
 	pass(quiet)
-	click(m, 100, 10)
-	if got := toPrograms(f.take()); !slices.Equal(got, []string{"mouse T"}) {
+	tap(m, 100, 10)
+	if got := toPrograms(f.take()); !slices.Equal(got, []string{"mouse T", "mouse T"}) {
 		t.Errorf("after it: %v", got)
 	}
 }
@@ -221,12 +221,12 @@ func TestAreaChangedOutOfSight(t *testing.T) {
 			}
 			f.take()
 			pass(quiet - ms)
-			click(m, x, y)
+			tap(m, x, y)
 			if got := toPrograms(f.take()); len(got) != 0 {
 				t.Errorf("%s, %s: during the pause: %v", name, event, got)
 			}
 			pass(ms)
-			click(m, x, y)
+			tap(m, x, y)
 			if got := toPrograms(f.take()); len(got) == 0 {
 				t.Errorf("%s, %s: nothing after it", name, event)
 			}
