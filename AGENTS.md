@@ -46,6 +46,12 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
 - 2026-12-29: o Vikunja pode citar issues do GitHub; issue, PR e commit não citam o Vikunja. O que fica para o futuro vira issue, com um cartão no Backlog apontando para ela.
 - 2026-12-29: outras CLIs entram com o tempo. O que é próprio de cada CLI fica em `internal/provider` (e na leitura dos arquivos dela), separado das telas; a CLI nova é provada de verdade antes do código, como na prova 2.
+- 2026-12-29: a tela se divide em dois painéis, lado a lado ou em cima e embaixo; até 4 fica para depois (issue #19). O painel recebe uma sessão nova na mesma pasta ou uma já aberta.
+- 2026-12-29: em janela estreita (80 colunas) a divisão é só em cima e embaixo. Lado a lado exige 60 colunas por painel.
+- 2026-12-29: com a tela dividida, escolher uma sessão fora da vista troca a do painel em foco. Há um atalho que desfaz a divisão e mantém as duas sessões.
+- 2026-12-29: a divisão volta ao fechar e abrir a janela; não volta depois de reiniciar.
+- 2026-12-29: para escolher a pasta de uma sessão nova, o Palco abre o programa de arquivos do sistema. Onde ele não existe (SSH, por exemplo), o ícone some e fica só a digitação; o Palco não desenha um navegador de pastas.
+- 2026-12-29: caminhos críticos são `internal/platform/open.go`, `internal/protocol/` e `.github/` (lista em `REVIEW.md`). A PR que toca um deles espera o ok do dono antes do merge.
 - Repositório privado no início.
 
 ## Dev Harness

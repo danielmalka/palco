@@ -103,10 +103,11 @@ func (srv *server) alert(s *session, what string) {
 }
 
 // looking reports that the owner has s in front of him, as the window says: one
-// that shows it may have the overview, or anything else, over it. The caller
-// holds mu.
+// that shows it may have the overview, or anything else, over it. While he looks
+// at one session he sees all those in view. The caller holds mu.
 func (srv *server) looking(s *session) bool {
-	return srv.screen != nil && srv.screen.watching == s.id
+	c := srv.screen
+	return c != nil && (c.watching == s.id || c.watching != "" && c.shows(s))
 }
 
 // alertFinished adds s to the next warning of finished sessions, unless the

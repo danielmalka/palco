@@ -120,7 +120,8 @@ func (srv *server) hello(c *client) {
 
 // list is the sessions message. The caller holds mu.
 func (srv *server) list() protocol.Msg {
-	m := protocol.Msg{Type: protocol.TypeSessions, Protocol: protocol.Version, Activity: slices.Clone(srv.activity)}
+	m := protocol.Msg{Type: protocol.TypeSessions, Protocol: protocol.Version, Activity: slices.Clone(srv.activity),
+		Panes: protocol.MaxPanes, Layout: srv.layout}
 	for _, s := range srv.sessions {
 		info := protocol.SessionInfo{
 			ID: s.id, Program: s.program, Dir: s.dir, Path: s.path, Started: s.started, Background: s.background,
@@ -243,7 +244,7 @@ func (srv *server) act(c *client, s *session, m protocol.Msg) error {
 		s.close()
 		return nil
 	case protocol.TypeShow:
-		return srv.show(c, s, m)
+		return srv.show(c, m)
 	case protocol.TypeBackground:
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
@@ -311,31 +312,6 @@ func mouse(e terminal.Emulator, m terminal.Mouse) {
 	case wheelDown:
 		e.Scroll(-wheelLines)
 	}
-}
-
-func (srv *server) show(c *client, s *session, m protocol.Msg) error {
-	if err := checkSize(m.Cols, m.Rows); err != nil {
-		return err
-	}
-	fg, bg, err := parseColors(m.Fg, m.Bg)
-	if err != nil {
-		return err
-	}
-	size := terminal.Size{Cols: m.Cols, Rows: m.Rows}
-	s.with(func(e terminal.Emulator) {
-		// Resizing returns a scrolled view to the bottom.
-		if size != s.size {
-			s.size = size
-			e.Resize(size)
-			_ = s.proc.Resize(size.Cols, size.Rows) // fails only once the program is gone
-		}
-		s.setColors(e, fg, bg)
-	})
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	c.shown = s
-	c.redraw()
-	return nil
 }
 
 func checkSize(cols, rows int) error {
