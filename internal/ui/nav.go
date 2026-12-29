@@ -74,6 +74,13 @@ func (m *model) list(sessions []protocol.SessionInfo) {
 	case m.want != "" && !listed(sessions, m.want): // it will not come
 		m.want = ""
 	}
+	// A pane whose card is gone leaves the division to the other one, without
+	// bringing a neighbor in.
+	for _, id := range m.split.ids {
+		if m.split.on() && m.index(id) < 0 {
+			m.unpane(id)
+		}
+	}
 	if m.index(m.sel) >= 0 || m.open != nil && m.sel == "" {
 		return
 	}
@@ -98,18 +105,26 @@ func (m *model) opened(id string, asked *protocol.Msg) {
 
 // visit is the owner asking for a session: it comes to the front.
 func (m *model) visit(id string) {
+	// Asked on the form of a new pane, it is what goes there.
+	if m.screen == screenNew && m.form.split != nil && !m.bring(id) {
+		return
+	}
 	m.screen, m.want = screenSession, ""
 	m.quietUntil, m.keyUntil, m.clickUntil = time.Time{}, time.Time{}, time.Time{} // asked for: nothing to drop
 	m.choose(id)
 	m.reveal() // also when it was shown already and the wheel took it away
 }
 
-// choose shows the session of id.
+// choose puts the session of id in front: with the screen divided and id out of
+// view, in the focused pane.
 func (m *model) choose(id string) {
 	if id == m.sel {
 		return
 	}
 	m.releaseHeld() // to the one being left
+	if i := slices.Index(m.split.ids[:], m.sel); m.split.on() && i >= 0 && id != "" && !m.split.has(id) {
+		m.split.ids[i] = id
+	}
 	m.sel, m.notice = id, ""
 	m.reveal()
 	if m.attached {
@@ -126,7 +141,10 @@ func (m *model) closeCard(id string) {
 		m.ask(id, false)
 	default:
 		m.cards = slices.Delete(m.cards, i, i+1)
-		if id == m.sel {
+		switch {
+		case m.split.has(id):
+			m.unpane(id)
+		case id == m.sel:
 			m.choose(m.neighbor(i))
 		}
 	}
@@ -160,16 +178,22 @@ func (m *model) command(k tea.Key) tea.Cmd {
 	action := m.action(k)
 	switch {
 	case action == "ajuda":
-		m.help = !m.help && m.confirm == nil
+		m.help = !m.help && m.confirm == nil && m.splitting == nil
 		return nil
 	case action == "sair":
 		return tea.Quit
-	case m.confirm != nil:
+	case m.confirm != nil || m.splitting != nil:
 		return nil // the dialog is answered first
 	}
 	open := map[string]func(){
 		"geral": m.openOverview, "nova": m.openNew, "resgatar": m.openBack,
 		"historico": m.openHistory, "config": m.openSettings,
+	}
+	if m.screen == screenSession {
+		open["dividir"] = m.divide
+		if m.split.on() {
+			open["desfazer"] = m.undivide
+		}
 	}
 	i := m.index(m.sel)
 	switch {
@@ -192,7 +216,12 @@ func (m *model) command(k tea.Key) tea.Cmd {
 			d = len(m.cards) - 1
 		}
 		m.help = false
-		m.visit(m.cards[(i+d)%len(m.cards)].ID)
+		i = (i + d) % len(m.cards)
+		// The one in the other pane is in view already.
+		if m.split.has(m.sel) && m.cards[i].ID == m.split.other(m.sel) {
+			i = (i + d) % len(m.cards)
+		}
+		m.visit(m.cards[i].ID)
 	}
 	return nil
 }

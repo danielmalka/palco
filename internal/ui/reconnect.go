@@ -39,8 +39,9 @@ func (m *model) resume(r reconnected) tea.Cmd {
 		return retryLater()
 	}
 	c, was := m.current(), m.sel
-	gone := c != nil && !c.exited && !listed(r.sessions, was)
-	if gone && len(r.sessions) == 0 &&
+	sessions := r.reply.Sessions
+	gone := c != nil && !c.exited && !listed(sessions, was)
+	if gone && len(sessions) == 0 &&
 		!slices.ContainsFunc(m.cards, func(c card) bool { return c.exited }) {
 		_ = r.conn.Close()
 		m.err = errors.New(msgGone)
@@ -52,7 +53,11 @@ func (m *model) resume(r reconnected) tea.Cmd {
 	if gone {
 		m.held = 0 // there is nobody to release to
 	}
-	m.list(r.sessions)
+	// The division of this window stands, unless the process now shows one only.
+	if m.maxPanes = r.reply.Panes; m.maxPanes < 2 {
+		m.split = split{}
+	}
+	m.list(sessions)
 	if m.sel == was && m.attached {
 		m.show() // list showed it otherwise
 	}

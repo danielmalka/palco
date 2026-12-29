@@ -39,6 +39,7 @@ type form struct {
 	command, path, model string
 	dirs                 []string // offered; the choice after the last is the typed one
 	fail                 string
+	split                *dividing // the session asked for goes in a new pane
 }
 
 func (m *model) openNew() {
@@ -49,7 +50,7 @@ func (m *model) openNew() {
 	}
 	offered := len(dirs) + liveFolders
 	for _, c := range slices.Concat(m.cards, m.hidden) {
-		dir := cmp.Or(c.Path, c.Dir) // as asked: Dir may have lost something
+		dir := c.folder()
 		if !c.exited && dir != "" && !slices.Contains(dirs, dir) && len(dirs) < offered {
 			dirs = append(dirs, dir)
 		}
@@ -179,6 +180,10 @@ func (m *model) create() {
 	default:
 		f.fail = ""
 		cols, rows := m.area()
+		if f.split != nil { // the size of the pane it will have
+			a := m.viewsOf(f.split.with("new"), "new")[0].area
+			cols, rows = a.w, a.h
+		}
 		m.asked = &protocol.Msg{Type: protocol.TypeOpen, Argv: argv, Dir: dir, Env: m.env, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg}
 		m.send(*m.asked)
 	}
@@ -223,7 +228,11 @@ func folderLabel(dir string, width int) string {
 func (m *model) drawNew(g *grid, x, w, h int) {
 	f := &m.form
 	width := min(46, w-2)
-	g.text(x+1, 2, "NOVA SESSÃO", bold(colText), w-1)
+	heading := "NOVA SESSÃO"
+	if f.split != nil {
+		heading += " no painel novo · ou clique numa aberta"
+	}
+	g.text(x+1, 2, heading, bold(colText), w-1)
 	y := 4
 	title := func(text string) {
 		g.text(x+1, y, text, bold(colCyan), w-1)

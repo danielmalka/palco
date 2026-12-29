@@ -225,12 +225,12 @@ type screen struct {
 
 func connect(t *testing.T) *screen {
 	t.Helper()
-	c, listed, err := Connect()
+	c, reply, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	return &screen{t: t, Conn: c, listed: listed}
+	return &screen{t: t, Conn: c, listed: reply.Sessions}
 }
 
 func (c *screen) send(m protocol.Msg) {

@@ -100,7 +100,7 @@ func TestPauseOnUnaskedChange(t *testing.T) {
 		"gone from the list": func(m *model) { m.from(protocol.Msg{Type: protocol.TypeSessions, Sessions: rest}) },
 		"gone while down": func(m *model) {
 			m.Update(incoming{conn: m.conn, err: errGone})
-			m.Update(reconnected{conn: m.conn, sessions: rest})
+			m.Update(reconnected{conn: m.conn, reply: protocol.Msg{Sessions: rest}})
 		},
 		"form opened": func(m *model) {
 			m.screen, m.asked = screenNew, &protocol.Msg{Argv: []string{"sh"}}

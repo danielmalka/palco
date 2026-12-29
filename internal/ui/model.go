@@ -44,8 +44,8 @@ type Link interface {
 	Close() error
 }
 
-// Connect returns a new connection, already past hello, and the live sessions.
-type Connect func() (Link, []protocol.SessionInfo, error)
+// Connect returns a new connection, already past hello, and the reply to it.
+type Connect func() (Link, protocol.Msg, error)
 
 // Config is what the screen starts with: the live sessions and, maybe, one to
 // open.
@@ -54,6 +54,8 @@ type Config struct {
 	Connect  Connect
 	Open     *protocol.Msg // size and colors are filled in by the screen
 	Sessions []protocol.SessionInfo
+	Panes    int              // how many sessions the process shows at once, 0 for one
+	Layout   string           // the division the window before left
 	Env      []string         // of this window, for sessions it opens
 	Dir      string           // the folder this window was started in
 	Hangup   <-chan os.Signal // signals that ask the screen to leave
@@ -68,9 +70,9 @@ type incoming struct {
 }
 
 type reconnected struct {
-	conn     Link
-	sessions []protocol.SessionInfo
-	err      error
+	conn  Link
+	reply protocol.Msg
+	err   error
 }
 
 type (
@@ -90,6 +92,12 @@ type model struct {
 	sel    string // the id of the shown session, empty when none
 	roll   int    // the first card in view
 	hidden []card // the sessions in the background
+
+	// The division of the screen, see panes.go.
+	split     split
+	splitting *dividing // the direction is being chosen
+	maxPanes  int       // how many sessions the process shows at once
+	openOver  string    // the focus kept, whose pane the command takes
 
 	activity []protocol.Event // as the background process told, oldest first
 	past     pastList         // see past.go
@@ -162,6 +170,14 @@ func newModel(cfg Config) *model {
 	if cfg.Open == nil {
 		m.screen = screenOverview
 	}
+	// Before the first show, which erases the one kept.
+	if m.maxPanes = cfg.Panes; m.maxPanes >= 2 {
+		m.restore(cfg.Layout)
+	}
+	// Nothing is in front, and takes what is typed, before the command opens.
+	if cfg.Open != nil {
+		m.openOver, m.sel = m.sel, ""
+	}
 	m.list(cfg.Sessions)
 	m.settings = cfg.Settings
 	m.loadSettings()
@@ -208,6 +224,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.away = m.asked != nil && (m.away || m.screen != screenNew)
 	m.pickFollow()
 	m.syncApproval()
+	// What the choice was about is gone.
+	if d := m.splitting; d != nil && (m.screen != screenSession || m.sel != d.from) {
+		m.splitting = nil
+	}
 	m.tellWatched()
 	// The overview and the background show ages, which move by the minute.
 	if !m.ticking && (m.screen == screenOverview || m.screen == screenBack) {
@@ -279,8 +299,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case retry:
 		connect := m.connect
 		return func() tea.Msg {
-			c, sessions, err := connect()
-			return reconnected{c, sessions, err}
+			c, reply, err := connect()
+			return reconnected{c, reply, err}
 		}
 	case reconnected:
 		return m.unasked(func() tea.Cmd { return m.resume(msg) })
@@ -304,12 +324,6 @@ func (m *model) setColor(dst *string, c color.Color) {
 	m.start()
 }
 
-// area is the size of the program: beside the sidebar, under the header and
-// above the last line.
-func (m *model) area() (cols, rows int) {
-	return max(1, min(m.width-m.left(), maxSide)), max(1, min(m.height-areaTop-1, maxSide))
-}
-
 // start sends open or show, once the size is known and the colors are either
 // known or not waited for any longer.
 func (m *model) start() {
@@ -322,24 +336,16 @@ func (m *model) start() {
 		return
 	}
 	open := *m.open
-	open.Cols, open.Rows = m.area()
+	a := m.viewsOf(m.split, m.openOver)[0].area
+	open.Cols, open.Rows = a.w, a.h
 	open.Fg, open.Bg = m.fg, m.bg
 	m.send(open)
-}
-
-// show asks for the frames of the session, at the current size and colors.
-func (m *model) show() {
-	if m.sel == "" || m.ended() {
-		return
-	}
-	cols, rows := m.area()
-	m.send(protocol.Msg{Type: protocol.TypeShow, ID: m.sel, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg})
 }
 
 // tellWatched says which session the owner is looking at, when that changes.
 func (m *model) tellWatched() {
 	id := ""
-	if m.screen == screenSession && m.confirm == nil && !m.help && !m.blurred {
+	if m.screen == screenSession && m.confirm == nil && !m.help && m.splitting == nil && !m.blurred {
 		id = m.sel
 	}
 	// Not while a command is being opened: an error of an older process would
@@ -416,12 +422,14 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeError && msg.ID != "" && msg.ID == m.past.sending:
 		m.refused(msg.Text)
 	case msg.Type == protocol.TypeOpened && m.open != nil:
+		m.sel = m.openOver // the command takes its pane, as any session chosen
 		m.opened(msg.ID, m.open)
 		m.open = nil
 	case msg.Type == protocol.TypeOpened && m.asked != nil && m.away:
 		m.asked = nil // the list brings it
 	case msg.Type == protocol.TypeOpened && m.asked != nil:
 		m.screen = screenSession
+		m.part(m.form.split, msg.ID)
 		m.opened(msg.ID, m.asked)
 		m.asked = nil
 		// The Enter that sent the form may still be down.
@@ -448,8 +456,11 @@ func (m *model) receive(in incoming) tea.Cmd {
 				m.prefix = false
 			}
 			// Closed from the dialog: its card goes too.
-			if c.closing {
+			switch {
+			case c.closing:
 				m.closeCard(msg.ID)
+			case m.split.has(msg.ID) && m.attached:
+				m.show() // of those still live
 			}
 		}
 	case msg.Type == protocol.TypeError && m.open != nil:

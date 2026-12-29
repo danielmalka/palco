@@ -82,7 +82,8 @@ func newHome(t *testing.T) string {
 
 func endSessions(t *testing.T) {
 	t.Helper()
-	conn, sessions, err := session.Connect()
+	conn, reply, err := session.Connect()
+	sessions := reply.Sessions
 	if err != nil {
 		t.Error(err)
 		return
@@ -106,12 +107,12 @@ func endSessions(t *testing.T) {
 
 func liveSessions(t *testing.T) []protocol.SessionInfo {
 	t.Helper()
-	conn, sessions, err := session.Connect()
+	conn, reply, err := session.Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = conn.Close()
-	return sessions
+	return reply.Sessions
 }
 
 // window is palco running in a pseudoterminal, with an emulator as the outer

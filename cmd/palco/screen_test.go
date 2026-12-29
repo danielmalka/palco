@@ -34,7 +34,8 @@ func (l panicLink) Send(m protocol.Msg) error {
 
 // panicking is the screen of the only live session, with a fault in its model.
 func panicking() {
-	conn, sessions, err := session.Connect()
+	conn, reply, err := session.Connect()
+	sessions := reply.Sessions
 	if err != nil || len(sessions) != 1 {
 		os.Exit(3)
 	}

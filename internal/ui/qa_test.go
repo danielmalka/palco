@@ -41,7 +41,7 @@ func TestCloseWhileDownKeepsTheCard(t *testing.T) {
 	m.Update(incoming{conn: m.conn, err: fmt.Errorf("gone")})
 	press(m, tea.KeyRight, 0)
 	press(m, tea.KeyEnter, 0)
-	m.Update(reconnected{conn: f, sessions: three})
+	m.Update(reconnected{conn: f, reply: protocol.Msg{Sessions: three}})
 	m.from(protocol.Msg{Type: protocol.TypeExited, ID: "new", Code: 3})
 	wants(t, m, "loja-aurora", "✗ erro")
 }

@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/danielmalka/palco/internal/config"
 	"github.com/danielmalka/palco/internal/protocol"
 )
 
@@ -202,7 +203,7 @@ func TestSettingsScreen(t *testing.T) {
 	wants(t, m, "✗ sair e configurações não podem ter a mesma tecla")
 
 	// The switches.
-	m.opts.row = 12
+	m.opts.row = 1 + len(config.Actions) // "dados extras"
 	enter()
 	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "dados_extras = false") || m.set.Extras {
 		t.Errorf("%q", got)

@@ -124,6 +124,8 @@ fechar = "x"
 ajuda = "?"
 sair = "q"
 busca = "/"
+dividir = "d"
+desfazer = "u"
 ```
 
 | Chave | O que é | Padrão |
@@ -144,6 +146,8 @@ busca = "/"
 | `ajuda` | mostrar os atalhos | `?` |
 | `sair` | sair sem encerrar nada | `q` |
 | `busca` | buscar no histórico, sem o prefixo | `/` |
+| `dividir` | dividir a tela em dois painéis | `d` |
+| `desfazer` | desfazer a divisão, sem encerrar nenhuma sessão | `u` |
 
 Cada atalho é uma tecla que escreve um caractere; maiúscula é diferente de minúscula. De `1` a `9` é fixo: escolhem a sessão.
 

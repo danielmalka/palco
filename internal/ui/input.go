@@ -71,6 +71,9 @@ func (m *model) act(k tea.Key) tea.Cmd {
 	case m.confirm != nil:
 		m.confirmKey(k)
 		return nil
+	case m.splitting != nil:
+		m.divideKey(k)
+		return nil
 	case m.help:
 		if k.Code == tea.KeyEscape {
 			m.closeHelp()
@@ -116,8 +119,9 @@ func keyMsg(k tea.Key) protocol.Msg {
 // at the edge. What starts outside never reaches the program: it is Palco's.
 func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 	m.flush() // typed before
-	x, y := e.X-m.left(), e.Y-areaTop
-	cols, rows := m.area()
+	focused := m.views()[0].area
+	x, y := e.X-focused.x, e.Y-focused.y
+	cols, rows := focused.w, focused.h
 	inside := m.onCLI() && x >= 0 && x < cols && y >= 0 && y < rows && e.Y < m.height-1
 	bit := uint16(1) << e.Button
 	held := m.held&bit != 0

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"image/color"
 	"path/filepath"
@@ -38,6 +39,9 @@ type card struct {
 func (c *card) kind() provider.Kind { return provider.Of(c.Program) }
 
 func (c *card) project() string { return filepath.Base(c.Dir) }
+
+// folder is the one it was opened in, as asked: Dir may have lost something.
+func (c *card) folder() string { return cmp.Or(c.Path, c.Dir) }
 
 // model is the model line; a shell has no model.
 func (c *card) model() string {

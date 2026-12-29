@@ -114,6 +114,9 @@ func (g *grid) hit(x, y int) func() {
 }
 
 // row is the first n columns of a line, as styled text.
-func (g *grid) row(y, n int) string {
-	return g.buf.Line(y)[:n].Render()
+func (g *grid) row(y, n int) string { return g.span(y, 0, n) }
+
+// span is the columns from from up to to of a line, as styled text.
+func (g *grid) span(y, from, to int) string {
+	return g.buf.Line(y)[from:to].Render()
 }
