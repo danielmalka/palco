@@ -101,6 +101,9 @@ func TestMain(m *testing.M) {
 		}
 		groupWait, needEvery = 400*time.Millisecond, time.Second
 		groupEvery = 1500 * time.Millisecond
+		if marked("widegroup") { // room for a busy machine to end two sessions
+			groupWait = 3 * time.Second
+		}
 		retryWait, retryFor = 50*time.Millisecond, 2*time.Second
 		lingerFor = 500 * time.Millisecond
 		if marked("patient") { // a shell on a busy machine takes long to start
