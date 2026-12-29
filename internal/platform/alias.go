@@ -77,6 +77,10 @@ func Aliases(shell, home string, env []string, name string, limit time.Duration,
 	cmd.Env = append(slices.Clone(env), "PWD="+home)
 	cmd.ExtraFiles = []*os.File{w}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	// Before the start: a signal in between would not end the wait.
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(stop)
 	err = cmd.Start()
 	_ = w.Close()
 	if err != nil {
@@ -90,9 +94,7 @@ func Aliases(shell, home string, env []string, name string, limit time.Duration,
 	if err := r.SetReadDeadline(time.Now().Add(limit)); err != nil {
 		return nil, err
 	}
-	stop, done := make(chan os.Signal, 1), make(chan struct{})
-	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	defer signal.Stop(stop)
+	done := make(chan struct{})
 	defer close(done)
 	go func() {
 		select {

@@ -31,6 +31,12 @@ Em "outro comando", ou em `palco -- nome`, o nome pode ser um apelido (`alias`) 
 
 O Palco não roda apelido com `;`, `|`, `&&`, `$`, redirecionamento, curinga ou variável antes do programa, nem função do shell: para esses, abra uma sessão de shell. O shell tem 10 segundos para responder; se o arquivo de início demora mais, o apelido não abre. `Esc` em "abrindo…" e `palco --encerrar-tudo` cancelam a abertura.
 
+## Escolher a pasta
+
+Em "nova sessão" (também no painel novo da tela dividida), o ícone 📁 ao lado do caminho abre o seletor de pastas do Linux, na pasta escolhida no formulário (ou na pessoal). Clique nele, ou vá até ele com ↓ ou Tab e aperte Enter ou espaço. A pasta escolhida vai para o campo "outra"; cancelar não muda nada. Com o seletor aberto o formulário continua usável: se você mudar a pasta ou sair dele, a resposta é ignorada, e sair do formulário fecha o seletor.
+
+O `zenity` é opcional (sem ele, o `kdialog` serve). Sem nenhum dos dois, ou sem tela gráfica (`DISPLAY` ou `WAYLAND_DISPLAY`, como numa sessão SSH comum), o ícone não aparece e você digita o caminho.
+
 ## Limite
 
 O Palco guarda até 100 sessões abertas, contando as de segundo plano.

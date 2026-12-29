@@ -267,7 +267,7 @@ func TestLayoutIsKept(t *testing.T) {
 	}
 	spawn(t)
 	waitSocket(t, home)
-	waitFor(t, "the process", func() bool { nc := rawDial(t, home); return nc.Close() == nil })
+	rawDial(t, home) // left open: a process with no connection and no session leaves
 	if got := first().Layout; got != "" {
 		t.Errorf("another process has %q", got)
 	}
@@ -288,6 +288,7 @@ func TestReplacedWindowKeepsNoLayout(t *testing.T) {
 func TestNoNoticeOfTheEndOfAPane(t *testing.T) {
 	home := newHome(t)
 	fakeWarnings(t, home)
+	mark("widegroup") // the two ends at the last step must fall in one group
 	spawn(t)
 	waitSocket(t, home)
 	c := connect(t)

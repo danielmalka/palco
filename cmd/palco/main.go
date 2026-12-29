@@ -96,6 +96,7 @@ func screen(args []string, out io.Writer) error {
 	defer func() { _ = conn.Close() }()
 	cfg.Conn, cfg.Sessions, cfg.Panes, cfg.Layout = conn, reply.Sessions, reply.Panes, reply.Layout
 	cfg.Hangup = platform.Hangup()
+	cfg.PickFolder = platform.FolderPicker(cfg.Env)
 	farewell, err := ui.Run(cfg)
 	if farewell != "" {
 		_, _ = fmt.Fprintln(out, "palco: "+farewell)

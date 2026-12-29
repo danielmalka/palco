@@ -61,6 +61,8 @@ type Config struct {
 	Dir      string           // the folder this window was started in
 	Hangup   <-chan os.Signal // signals that ask the screen to leave
 	Settings string           // the file of the settings, empty for the defaults only
+	// PickFolder opens the folder dialog of the system, nil where there is none.
+	PickFolder PickFolder
 }
 
 // incoming is one result of Recv; conn tells an old connection apart.
@@ -122,6 +124,7 @@ type model struct {
 	want    string        // the session to show once it is back from the background
 	env     []string
 	dir     string
+	pickState
 
 	width, height int
 	sized         bool
@@ -181,7 +184,7 @@ func newModel(cfg Config) *model {
 		m.openOver, m.sel = m.sel, ""
 	}
 	m.list(cfg.Sessions)
-	m.settings = cfg.Settings
+	m.settings, m.pickFolder = cfg.Settings, cfg.PickFolder
 	m.loadSettings()
 	// Said at once: the owner may not open the settings screen.
 	if warnings := slices.Concat(m.opts.warnings, config.Conflicts(m.set)); len(warnings) > 0 {
@@ -222,6 +225,7 @@ func retryLater() tea.Cmd {
 // failure recorded ends the screen.
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	cmd = m.followPick(cmd)
 	// Walked away from, the session asked for is not put in front later.
 	m.away = m.asked != nil && (m.away || m.screen != screenNew)
 	m.pickFollow()
@@ -282,6 +286,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		case m.screen == screenHistory && m.hist.searching && m.confirm == nil && !m.help:
 			m.addQuery(msg.Content)
 		}
+	case picked:
+		m.takeFolder(msg)
 	case heldDue:
 		m.due(msg)
 	case hushed:

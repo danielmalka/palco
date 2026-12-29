@@ -54,6 +54,9 @@ func Run(cfg Config) (farewell string, err error) {
 		}
 	}()
 	_, err = p.Run()
+	// No dialog outlives the window.
+	m.stopPick()
+	m.picks.Wait()
 	if m.attached && m.open == nil {
 		// Bubble Tea leaves the cursor style it set for a blinking block.
 		_, _ = io.WriteString(os.Stdout, ansi.SetCursorStyle(0))

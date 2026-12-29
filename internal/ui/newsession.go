@@ -26,6 +26,7 @@ const (
 	fieldCommand
 	fieldDir
 	fieldModel
+	fieldBrowse // the folder icon, where there is a dialog
 )
 
 const (
@@ -40,6 +41,7 @@ type form struct {
 	dirs                 []string // offered; the choice after the last is the typed one
 	fail                 string
 	split                *dividing // the session asked for goes in a new pane
+	browse               bool      // there is a folder dialog
 }
 
 func (m *model) openNew() {
@@ -55,18 +57,23 @@ func (m *model) openNew() {
 			dirs = append(dirs, dir)
 		}
 	}
-	m.screen, m.form = screenNew, form{dirs: dirs}
+	m.stopPick()
+	m.screen, m.form = screenNew, form{dirs: dirs, browse: m.pickFolder != nil}
 }
 
 // fields are those the chosen kind has, in order.
 func (f *form) fields() []int {
-	switch kinds[f.kind] {
-	case provider.Other:
-		return []int{fieldCLI, fieldCommand, fieldDir}
-	case provider.Shell:
-		return []int{fieldCLI, fieldDir}
+	fields := []int{fieldCLI, fieldDir}
+	if kinds[f.kind] == provider.Other {
+		fields = []int{fieldCLI, fieldCommand, fieldDir}
 	}
-	return []int{fieldCLI, fieldDir, fieldModel}
+	if f.browse {
+		fields = append(fields, fieldBrowse)
+	}
+	if kinds[f.kind] != provider.Other && kinds[f.kind] != provider.Shell {
+		fields = append(fields, fieldModel)
+	}
+	return fields
 }
 
 // text is the typed value of the field in focus; typing on the folders goes to
@@ -120,14 +127,22 @@ func (m *model) formKey(k tea.Key) {
 	case tea.KeyRight:
 		step(1)
 	case tea.KeyEnter:
-		m.create()
+		if f.field == fieldBrowse {
+			m.browse()
+		} else {
+			m.create()
+		}
 	case tea.KeyBackspace:
 		if v := f.text(); v != nil && *v != "" && (f.field != fieldDir || f.dir == len(f.dirs)) {
 			_, n := utf8.DecodeLastRuneInString(*v)
 			*v = (*v)[:len(*v)-n]
 		}
 	default:
-		if k.Mod&^(locks|tea.ModShift) == 0 {
+		switch {
+		case k.Mod&^(locks|tea.ModShift) != 0:
+		case f.field == fieldBrowse && k.Code == tea.KeySpace:
+			m.browse()
+		default:
 			f.add(k.Text)
 		}
 	}
@@ -324,7 +339,21 @@ func (m *model) drawNew(g *grid, x, w, h int) {
 	if typed {
 		field = fieldDir
 	}
-	input(field, x+13, f.path, "digite o caminho, aceita ~")
+	if f.browse {
+		// The icon takes the end of the line of the typed path.
+		row, full := y, width
+		width -= 5
+		input(field, x+13, f.path, "digite o caminho, aceita ~")
+		width = full
+		at, st := x+width-2, uv.Style{Fg: colText, Bg: colSel}
+		if f.field == fieldBrowse {
+			g.text(at-1, row, "❯", bold(colBlue), 1) // a mark besides the color
+			st.Bg = colBlue
+		}
+		g.button(at, row, "📁", st, func() { f.field = fieldBrowse; m.browse() })
+	} else {
+		input(field, x+13, f.path, "digite o caminho, aceita ~")
+	}
 	y++
 	title("Modelo")
 	if slices.Contains(f.fields(), fieldModel) {
@@ -337,11 +366,17 @@ func (m *model) drawNew(g *grid, x, w, h int) {
 	y++
 	if m.asked != nil {
 		g.text(x+1, min(y, h-3), "⠿ abrindo…", bold(colBlue), w-2)
+	} else if m.picking != nil {
+		g.text(x+1, min(y, h-3), "⠿ escolhendo a pasta na janela do sistema…", bold(colBlue), w-2)
 	} else if f.fail != "" {
 		g.text(x+1, min(y, h-3), "✗ "+f.fail, bold(colRed), w-2)
 	}
 	y = min(y+1, h-2)
-	at := g.button(x+1, y, "Enter  abrir", uv.Style{Fg: colBase, Bg: colBlue, Attrs: uv.AttrBold}, m.create) + 2
+	enter, act := "Enter  abrir", m.create
+	if f.field == fieldBrowse {
+		enter, act = "Enter  escolher pasta", m.browse
+	}
+	at := g.button(x+1, y, enter, uv.Style{Fg: colBase, Bg: colBlue, Attrs: uv.AttrBold}, act) + 2
 	at = g.button(at, y, "Esc  cancelar", uv.Style{Fg: colText, Bg: colSel, Attrs: uv.AttrBold}, m.cancelOpen) + 2
 	g.text(at, y, "↑↓ campo · ←→ escolha", fg(colDim), x+w-at)
 }
