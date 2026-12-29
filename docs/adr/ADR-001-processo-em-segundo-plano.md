@@ -46,7 +46,7 @@ Escolhida: **A**. Motivo decisivo: R48 e a aba Geral já pedem um processo vivo 
 - **Isolamento:** um `panic` ao tratar uma sessão é contido, encerra só aquela sessão e a marca como interrompida.
 
 ### 3.2 Emulador e tráfego
-- **O emulador vive no processo.** O que trafega é o **quadro**: linhas de texto já com estilo, cursor e posição da rolagem. Só da sessão mostrada, sempre inteiro. Quadro atrasado é substituído pelo mais novo; a tela lenta nunca segura a CLI.
+- **O emulador vive no processo.** O que trafega é o **quadro**: linhas de texto já com estilo, cursor e posição da rolagem. Só das sessões à vista (antes, só da mostrada; [ADR-003](ADR-003-dividir-tela.md)), sempre inteiro. Quadro atrasado é substituído pelo mais novo; a tela lenta nunca segura a CLI.
 - Por que não bytes: ver C. Por que não células: exigiriam serializar tipos da biblioteca, e o Bubble Tea já recebe texto com estilo [F: `View.Content`].
 - **Reconectar:** a tela conecta, pede a sessão e recebe um quadro inteiro. A hipótese do despacho se sustenta no desenho; a fidelidade do quadro é [P1].
 - **Rolagem:** fica no processo. [F] Na `cvt`, `Render` ignora a rolagem e só `Draw` a respeita: o adaptador usa `Draw` sempre. [F] O padrão é 10.000 linhas. [H] Até cerca de 130 MB por sessão no pior caso (120 colunas, 112 bytes por célula): a prova mede e, se passar de 100 MB, reduz.
