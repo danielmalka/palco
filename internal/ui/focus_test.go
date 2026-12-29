@@ -186,6 +186,54 @@ func TestAreaByEvent(t *testing.T) {
 	}
 }
 
+// The area changes while a screen of Palco is in front, or with the window:
+// clicks on the program wait too, also when the closed pane was the focused one.
+func TestAreaChangedOutOfSight(t *testing.T) {
+	gone := func(i int) func(*model) {
+		return func(m *model) {
+			list := slices.Clone(two)
+			list[i].Background = true
+			m.from(protocol.Msg{Type: protocol.TypeSessions, Sessions: list})
+		}
+	}
+	resize := func(m *model) { m.Update(tea.WindowSizeMsg{Width: 160, Height: 8}) }
+	for name, screen := range map[string]rune{"session": 0, "settings": 'c', "help": '?', "dialog": 'x'} {
+		for event, change := range map[string]func(*model){"other gone": gone(0), "focused gone": gone(1), "resize": resize} {
+			// The dialog closes by itself with the session it asks about.
+			if screen == 'x' && event == "focused gone" {
+				continue
+			}
+			m, f, pass := beside(t)
+			x, _ := in(m, "S")
+			y := areaTop + 1
+			if screen != 0 {
+				shortcut(m, screen)
+				if m.onCLI() {
+					t.Fatalf("%s: still on the program", name)
+				}
+			}
+			change(m)
+			if screen != 0 {
+				press(m, tea.KeyEscape, 0)
+			}
+			if !m.onCLI() {
+				t.Fatalf("%s, %s: not back on the program", name, event)
+			}
+			f.take()
+			pass(quiet - ms)
+			click(m, x, y)
+			if got := toPrograms(f.take()); len(got) != 0 {
+				t.Errorf("%s, %s: during the pause: %v", name, event, got)
+			}
+			pass(ms)
+			click(m, x, y)
+			if got := toPrograms(f.take()); len(got) == 0 {
+				t.Errorf("%s, %s: nothing after it", name, event)
+			}
+		}
+	}
+}
+
 // Table 3.4, a session awaited from the background: moving the focus gives it up
 // and what was typed for it.
 func TestFocusGivesUpTheAwaited(t *testing.T) {

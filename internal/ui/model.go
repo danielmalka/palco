@@ -248,7 +248,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		was, sized := m.views()[0].area, m.sized
 		m.width, m.height, m.sized = msg.Width, msg.Height, true
+		if sized {
+			m.pauseIfMoved(was)
+		}
 		m.reveal()
 		if m.attached {
 			m.show()

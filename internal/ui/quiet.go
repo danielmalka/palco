@@ -200,12 +200,17 @@ func (m *model) unasked(do func() tea.Cmd) tea.Cmd {
 		m.screen == screenOverview && picked != "" && m.row.id != picked) {
 		m.quietUntil = now().Add(quiet)
 	}
-	// The focus stayed and its area did not: the pointer may be over something
-	// else now. Keys still go to the same session.
-	if m.sel == sel && m.onCLI() && m.views()[0].area != area {
+	m.pauseIfMoved(area)
+	return cmd
+}
+
+// pauseIfMoved pauses clicks when the focused area is no longer was: the pointer
+// may be over something else now. Also under a screen of Palco, which may be left
+// before the pause ends. Keys still go to the same session.
+func (m *model) pauseIfMoved(was rect) {
+	if m.views()[0].area != was {
 		m.pauseClicks(quiet)
 	}
-	return cmd
 }
 
 // leave goes back from a screen of Palco to the session.
