@@ -165,9 +165,9 @@ func (m *model) right(g *grid, x, w, h int) {
 }
 
 // header is what a session says of itself, from x up to end.
-func (m *model) header(g *grid, c *card, x, y, end int) {
+func (m *model) header(g *grid, c *card, name uv.Style, x, y, end int) {
 	at := g.text(x, y, provider.Symbol(c.kind())+" ", bold(providerColor(c.kind())), end-x)
-	at = g.text(at, y, c.model(), bold(colText), end-at) + 2
+	at = g.text(at, y, c.model(), name, end-at) + 2
 	at = g.text(at, y, c.project(), fg(colCyan), end-at) + 2
 	symbol, word, color := c.state()
 	at = g.text(at, y, symbol+" "+strings.ToLower(word), fg(color), end-at) + 2

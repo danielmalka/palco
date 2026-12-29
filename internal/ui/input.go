@@ -119,6 +119,9 @@ func keyMsg(k tea.Key) protocol.Msg {
 // at the edge. What starts outside never reaches the program: it is Palco's.
 func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 	m.flush() // typed before
+	if m.dragged(kind, e) {
+		return
+	}
 	focused := m.views()[0].area
 	x, y := e.X-focused.x, e.Y-focused.y
 	cols, rows := focused.w, focused.h
@@ -127,6 +130,9 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 	held := m.held&bit != 0
 	switch kind {
 	case terminal.MousePress:
+		if !inside && m.paneClick(e) {
+			return
+		}
 		if !inside && e.Button == tea.MouseLeft {
 			m.press(e.X, e.Y)
 		}
@@ -185,6 +191,78 @@ func (m *model) wheel(d int) {
 	case screenSettings:
 		m.settingsStep(d)
 	}
+}
+
+// paneClick acts on a button pressed on the divider or on the pane out of focus,
+// and reports whether it was there. Neither reaches a program.
+func (m *model) paneClick(e tea.Mouse) bool {
+	views := m.views()
+	if !m.onCLI() || len(views) < 2 || e.Y >= m.height-1 {
+		return false
+	}
+	first, second := views[0].area, views[1].area
+	if second.x < first.x || second.y < first.y {
+		first, second = second, first
+	}
+	divider := e.X == second.x-1 && e.Y >= 2
+	if first.x == second.x {
+		divider = e.X >= second.x && e.Y == second.y-1
+	}
+	if divider && e.Button == tea.MouseLeft {
+		share := m.split.share
+		m.drag = &share
+		return true
+	}
+	other := views[1]
+	if a := other.area; e.X < a.x || e.X >= a.x+a.w || e.Y < a.y || e.Y >= a.y+a.h {
+		return false
+	}
+	if !m.holding() && !now().Before(m.clickUntil) {
+		m.clicked(func() { m.visit(other.id) })
+	}
+	return true
+}
+
+// dragged follows the divider held, and reports whether the event was of it. The
+// sizes are sent on release only, so that no program redraws at each column.
+func (m *model) dragged(kind terminal.MouseKind, e tea.Mouse) bool {
+	was := m.drag
+	switch {
+	case was == nil:
+		return false
+	case !m.split.on():
+		m.drag = nil
+		return false
+	case kind == terminal.MouseMotion && e.Button != tea.MouseNone:
+		m.dragTo(e.X, e.Y)
+		return true
+	case kind == terminal.MouseWheel:
+		return true
+	}
+	// Released, or the release was lost.
+	m.drag = nil
+	if kind == terminal.MouseRelease {
+		m.dragTo(e.X, e.Y)
+	}
+	if m.split.share != *was {
+		m.redivided()
+	}
+	return kind != terminal.MousePress
+}
+
+// dragTo moves the divider to the cell at x, y.
+func (m *model) dragTo(x, y int) {
+	views := m.views()
+	if len(views) < 2 {
+		return
+	}
+	a, b := views[0].area, views[1].area
+	cells := x - min(a.x, b.x)
+	if a.y != b.y {
+		cells = y - min(a.y, b.y)
+	}
+	usable, least := room(views)
+	m.split.share = bounded((cells*100+usable-1)/usable, usable, least)
 }
 
 // releaseHeld releases, where the mouse last was, the buttons whose release the

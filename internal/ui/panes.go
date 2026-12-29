@@ -17,6 +17,7 @@ const (
 	paneRows = 5  // the least of each pane for both to show
 	// The percent of the first pane, as made and as accepted when kept.
 	evenShare, minShare, maxShare = 50, 20, 80
+	shareStep                     = 5 // by key
 
 	msgOneSize = "o processo em segundo plano é antigo: encerre as sessões uma vez para dividir a tela"
 	msgTwo     = "o limite é de dois painéis"
@@ -40,6 +41,12 @@ func (s split) other(id string) string {
 		return s.ids[1]
 	}
 	return s.ids[0]
+}
+
+// first is the size of the first pane out of usable, which has the least for
+// each.
+func (s split) first(usable, least int) int {
+	return min(max(usable*s.share/100, least), usable-least)
 }
 
 // kept is the division as the process keeps it for the next window.
@@ -113,17 +120,17 @@ func (m *model) viewsOf(s split, id string) []view {
 			return []view{whole}
 		}
 		usable := min(m.width-x, 2*maxSide) - 1 // the divider
-		first := usable * s.share / 100
+		first := s.first(usable, paneCols)
 		for i, at := range [2]rect{{x, areaTop, first, h}, {x + first + 1, areaTop, usable - first, h}} {
 			at.w = min(at.w, maxSide)
 			views[i] = view{s.ids[i], at, rect{at.x, 2, at.w, 1}}
 		}
 	} else {
 		usable := h - 1 // the header of the one below
-		first := usable * s.share / 100
-		if first < paneRows || usable-first < paneRows {
+		if usable < 2*paneRows {
 			return []view{whole}
 		}
+		first := s.first(usable, paneRows)
 		views[0] = view{s.ids[0], rect{x, areaTop, w, first}, whole.head}
 		views[1] = view{s.ids[1], rect{x, areaTop + first + 1, w, usable - first}, rect{x, areaTop + first, w, 1}}
 	}
@@ -197,6 +204,40 @@ func (m *model) redivided() {
 	m.reveal()      // the sidebar may have changed
 	if m.attached {
 		m.show()
+	}
+}
+
+// room are the cells the two panes share along the division, and the least of
+// each.
+func room(views []view) (usable, least int) {
+	a, b := views[0].area, views[1].area
+	if a.y == b.y {
+		return a.w + b.w, paneCols
+	}
+	return a.h + b.h, paneRows
+}
+
+// bounded keeps share within what is accepted and near what leaves each pane
+// its least: split.first settles the cell the percent cannot say.
+func bounded(share, usable, least int) int {
+	return min(max(share, minShare, least*100/usable), maxShare, ((usable-least)*100+usable-1)/usable)
+}
+
+// grow gives the focused pane step percent more.
+func (m *model) grow(step int) {
+	views := m.views()
+	if len(views) < 2 {
+		return
+	}
+	if m.sel == m.split.ids[1] {
+		step = -step
+	}
+	usable, least := room(views)
+	// From what is drawn: the window may have shrunk since the share was set.
+	share := bounded(bounded(m.split.share, usable, least)+step, usable, least)
+	if share != m.split.share {
+		m.split.share = share
+		m.redivided()
 	}
 }
 
@@ -343,7 +384,13 @@ func (m *model) headers(g *grid, views []view, w, h, end int) {
 		} else {
 			g.text(v.head.x, v.head.y, strings.Repeat("─", v.head.w), fg(colDim), v.head.w)
 		}
-		m.header(g, c, v.head.x+1, v.head.y, to)
+		name := bold(colText)
+		// A sign besides the color tells which pane has the focus.
+		if len(views) == 2 && v.id == m.sel {
+			name = bold(colBlue)
+			g.text(v.head.x, v.head.y, "❯", name, 1)
+		}
+		m.header(g, c, name, v.head.x+1, v.head.y, to)
 	}
 	if len(views) == 2 && views[0].area.y == views[1].area.y {
 		x := max(views[0].area.x, views[1].area.x) - 1

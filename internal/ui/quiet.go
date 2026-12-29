@@ -120,6 +120,13 @@ func (m *model) clicked(open func()) {
 	m.clickUntil = now().Add(doubleClick)
 }
 
+// pauseClicks ignores clicks on the program for at least d.
+func (m *model) pauseClicks(d time.Duration) {
+	if until := now().Add(d); until.After(m.clickUntil) {
+		m.clickUntil = until
+	}
+}
+
 // await asks for the session of id to come back from the background. What is
 // typed meanwhile is for it, unless it waits for the owner.
 func (m *model) await(id string) {
@@ -165,9 +172,7 @@ func (m *model) arrive() {
 		m.screen = screenSession
 	}
 	// A click aimed at what was there before does not reach it.
-	if until := now().Add(quiet); until.After(m.clickUntil) {
-		m.clickUntil = until
-	}
+	m.pauseClicks(quiet)
 	m.choose(m.want)
 	m.reveal()
 	m.want, m.queued, m.arrived = "", nil, true
@@ -182,6 +187,7 @@ func (m *model) arrive() {
 // Palco is not meant for it.
 func (m *model) unasked(do func() tea.Cmd) tea.Cmd {
 	sel, screen, back, front, picked := m.sel, m.screen, m.backID, m.onCLI(), m.row.id
+	area := m.views()[0].area
 	m.arrived = false
 	// The session of the command line is the first one, and was asked for.
 	first := sel == "" && m.open != nil
@@ -193,6 +199,11 @@ func (m *model) unasked(do func() tea.Cmd) tea.Cmd {
 		m.screen == screenBack && back != "" && m.backID != back ||
 		m.screen == screenOverview && picked != "" && m.row.id != picked) {
 		m.quietUntil = now().Add(quiet)
+	}
+	// The focus stayed and its area did not: the pointer may be over something
+	// else now. Keys still go to the same session.
+	if m.sel == sel && m.onCLI() && m.views()[0].area != area {
+		m.pauseClicks(quiet)
 	}
 	return cmd
 }

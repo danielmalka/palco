@@ -98,6 +98,7 @@ type model struct {
 	splitting *dividing // the direction is being chosen
 	maxPanes  int       // how many sessions the process shows at once
 	openOver  string    // the focus kept, whose pane the command takes
+	drag      *int      // the divider is held; the share it had then
 
 	activity []protocol.Event // as the background process told, oldest first
 	past     pastList         // see past.go

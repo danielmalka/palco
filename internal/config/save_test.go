@@ -32,7 +32,7 @@ func TestDefaults(t *testing.T) {
 	for _, a := range Actions {
 		keys = append(keys, c.Keys[a.ID])
 	}
-	if c.Prefix != "ctrl+]" || strings.Join(keys, " ") != "g n r h c k j x ? q / d u" || warnings != nil || Conflicts(c) != nil {
+	if c.Prefix != "ctrl+]" || strings.Join(keys, " ") != "g n r h c k j x ? q / d u o + -" || warnings != nil || Conflicts(c) != nil {
 		t.Errorf("%q %q %q %q", c.Prefix, keys, warnings, Conflicts(c))
 	}
 }

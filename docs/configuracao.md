@@ -126,6 +126,9 @@ sair = "q"
 busca = "/"
 dividir = "d"
 desfazer = "u"
+painel = "o"
+aumentar = "+"
+diminuir = "-"
 ```
 
 | Chave | O que é | Padrão |
@@ -148,6 +151,9 @@ desfazer = "u"
 | `busca` | buscar no histórico, sem o prefixo | `/` |
 | `dividir` | dividir a tela em dois painéis | `d` |
 | `desfazer` | desfazer a divisão, sem encerrar nenhuma sessão | `u` |
+| `painel` | ir ao outro painel | `o` |
+| `aumentar` | aumentar o painel em foco | `+` |
+| `diminuir` | diminuir o painel em foco | `-` |
 
 Cada atalho é uma tecla que escreve um caractere; maiúscula é diferente de minúscula. De `1` a `9` é fixo: escolhem a sessão.
 

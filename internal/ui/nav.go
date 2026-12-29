@@ -193,6 +193,9 @@ func (m *model) command(k tea.Key) tea.Cmd {
 		open["dividir"] = m.divide
 		if m.split.on() {
 			open["desfazer"] = m.undivide
+			open["painel"] = func() { m.visit(m.split.other(m.sel)) }
+			open["aumentar"] = func() { m.grow(shareStep) }
+			open["diminuir"] = func() { m.grow(-shareStep) }
 		}
 	}
 	i := m.index(m.sel)

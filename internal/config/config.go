@@ -63,6 +63,9 @@ var Actions = []Action{
 	// Last: in a key used twice, the one the owner had wins.
 	{"dividir", "d", "dividir a tela"},
 	{"desfazer", "u", "desfazer a divisão"},
+	{"painel", "o", "ir ao outro painel"},
+	{"aumentar", "+", "aumentar o painel"},
+	{"diminuir", "-", "diminuir o painel"},
 }
 
 const defaultPrefix = "ctrl+]"
