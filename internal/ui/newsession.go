@@ -372,7 +372,11 @@ func (m *model) drawNew(g *grid, x, w, h int) {
 		g.text(x+1, min(y, h-3), "✗ "+f.fail, bold(colRed), w-2)
 	}
 	y = min(y+1, h-2)
-	at := g.button(x+1, y, "Enter  abrir", uv.Style{Fg: colBase, Bg: colBlue, Attrs: uv.AttrBold}, m.create) + 2
+	enter, act := "Enter  abrir", m.create
+	if f.field == fieldBrowse {
+		enter, act = "Enter  escolher pasta", m.browse
+	}
+	at := g.button(x+1, y, enter, uv.Style{Fg: colBase, Bg: colBlue, Attrs: uv.AttrBold}, act) + 2
 	at = g.button(at, y, "Esc  cancelar", uv.Style{Fg: colText, Bg: colSel, Attrs: uv.AttrBold}, m.cancelOpen) + 2
 	g.text(at, y, "↑↓ campo · ←→ escolha", fg(colDim), x+w-at)
 }

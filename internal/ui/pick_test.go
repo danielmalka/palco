@@ -59,7 +59,9 @@ func TestPickFolderByKeyAndClick(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	m, p := picking(t, 140, 40)
 	m.form.dirs = nil // the typed one, still empty: it starts at home
+	wants(t, m, "Enter  abrir")
 	toIcon(t, m)
+	wants(t, m, "Enter  escolher pasta")
 	cmd := press(m, tea.KeyEnter, 0)
 	if cmd == nil || press(m, tea.KeyEnter, 0) != nil {
 		t.Fatal("not one dialog")
