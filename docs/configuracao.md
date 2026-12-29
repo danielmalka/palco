@@ -53,6 +53,10 @@ O título traz o identificador da conversa, que o Codex corta nos primeiros 29 c
 
 Quando a sessão espera por você, o Palco também procura nesse trecho as chamadas sem resposta, para a tela de aprovação: um `exec_command` ou um `apply_patch` com o valor escrito por inteiro. Com variável, laço, mais de uma ferramenta, outra chamada pendente, campo desconhecido, linha ilegível ou um começo de turno fora do trecho lido, não há pedido. O que muda como o comando roda (shell, permissões, terminal, liberação de prefixo) aparece na tela.
 
+## Seletor de pastas
+
+O ícone 📁 da nova sessão não tem chave de configuração nem atalho próprio. Ele aparece quando há tela gráfica (`DISPLAY` ou `WAYLAND_DISPLAY`) e um destes programas no `PATH`, ambos opcionais: `zenity`, usado primeiro, ou `kdialog`. O Palco roda o programa direto, sem shell, com a pasta inicial como argumento, e só aceita de volta uma linha com o caminho completo de uma pasta que existe, sem caracteres de controle e com até 4096 bytes.
+
 ## Histórico
 
 O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 0600 numa pasta 0700, uma linha de JSON (com a pasta inteira e o nome digitado para abrir) quando a sessão abre, outra quando termina e outra quando muda o identificador da conversa ou, no Claude Code, o tema. Vale a última linha de cada sessão.
