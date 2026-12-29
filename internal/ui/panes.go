@@ -109,6 +109,9 @@ func (m *model) viewsOf(s split, id string) []view {
 	}
 	views := [2]view{}
 	if !s.stacked && m.fitsAside(side) {
+		if h < paneRows {
+			return []view{whole}
+		}
 		usable := min(m.width-x, 2*maxSide) - 1 // the divider
 		first := usable * s.share / 100
 		for i, at := range [2]rect{{x, areaTop, first, h}, {x + first + 1, areaTop, usable - first, h}} {

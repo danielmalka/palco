@@ -105,7 +105,8 @@ func TestDivideSizes(t *testing.T) {
 		{111, 40, below, true, []string{"T:104x17", "S:104x17"}},
 		{80, 24, above, true, []string{"T:73x9", "S:73x9"}},
 		{80, 16, below, true, []string{"T:73x5", "S:73x5"}},
-		{80, 15, below, true, []string{"T:73x10"}}, // no room for two
+		{80, 15, below, true, []string{"T:73x10"}},  // no room for two
+		{160, 9, right, false, []string{"T:125x4"}}, // nor side by side
 	} {
 		t.Run(strconv.Itoa(c.width)+"x"+strconv.Itoa(c.height), func(t *testing.T) {
 			m, f := pair(t, c.width, c.height, c.direction)
