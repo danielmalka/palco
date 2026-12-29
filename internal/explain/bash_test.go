@@ -218,7 +218,9 @@ func asShell(t *testing.T, shell, line string) (all []string, failed string) {
 			options + "\nexec 9>\"$LOG\"\n" + line + "\nwait\n"
 		cmd := exec.Command(shell, append(args, script)...)
 		log := filepath.Join(t.TempDir(), "log")
-		cmd.Dir, cmd.Env = dir, []string{"PATH=", "HOME=~", "LOG=" + log, "LC_ALL=C.UTF-8", "ZDOTDIR=" + dir}
+		// An empty folder of its own, never the working one, where the line may
+		// create files. With PATH empty, bash 5.2 does not call the handler.
+		cmd.Dir, cmd.Env = dir, []string{"PATH=" + t.TempDir(), "HOME=~", "LOG=" + log, "LC_ALL=C.UTF-8", "ZDOTDIR=" + dir}
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		_ = cmd.Run()
