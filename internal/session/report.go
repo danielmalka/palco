@@ -102,7 +102,9 @@ func Report(m protocol.Msg) error {
 	if err := conn.SetDeadline(time.Now().Add(reportWithin)); err != nil {
 		return err
 	}
-	m.Type = protocol.TypeReport
+	if m.Type == "" {
+		m.Type = protocol.TypeReport
+	}
 	return conn.Send(m)
 }
 
@@ -113,6 +115,7 @@ type options struct {
 	claudeTasks bool
 	codexHome   string // of a session of Codex that Palco added options to
 	tracked     bool   // a change of conversation reaches Palco
+	asks        bool   // the approval hooks of Claude Code were added
 }
 
 // launch is what the program of a session is started with, and what to tell the
@@ -145,6 +148,7 @@ func launch(id string, m protocol.Msg) (argv, env []string, o options, warnings 
 	} else {
 		o.tracked = !slices.Equal(argv, m.Argv)
 		o.claudeTasks = cfg.Tasks && o.tracked
+		o.asks = provider.Asks(m.Argv, argv)
 	}
 	return argv, env, o, warnings
 }

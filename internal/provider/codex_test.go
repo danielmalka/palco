@@ -55,7 +55,7 @@ func TestLaunchClaudeTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := settings.Hooks["PostToolUse"]
-	if len(post) != 1 || post[0].Matcher != "TaskCreate|TaskUpdate" || post[0].Hooks[0].Command != "'/p' hook" {
+	if len(post) != 1 || post[0].Matcher != "" || post[0].Hooks[0].Command != "'/p' hook" {
 		t.Errorf("hooks %q", argv[2])
 	}
 	start := settings.Hooks["SessionStart"]
@@ -71,7 +71,7 @@ func TestLaunchClaudeTasks(t *testing.T) {
 	}
 	on.Tasks = false
 	argv, env = Launch(Claude, []string{"claude"}, nil, on)
-	if strings.Contains(argv[2], "hooks") || slices.Contains(env, todoEnv+"=1") {
+	if strings.Contains(argv[2], "SessionStart") || slices.Contains(env, todoEnv+"=1") {
 		t.Errorf("tasks off: %q %q", argv[2], env)
 	}
 }

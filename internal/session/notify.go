@@ -39,6 +39,10 @@ type alerts struct {
 	sending bool
 	// group are the sessions that finished and are not in the queue yet.
 	group []alert
+	// timer tells the group when its time comes, one at a time; round is the
+	// number of the group, so that a timer already on its way tells no other.
+	timer *time.Timer
+	round int
 	last  map[string]time.Time // when each last finished
 	// asked is when the wait of each was last told, and later those whose next
 	// one is put off until needEvery has passed.
@@ -119,21 +123,28 @@ func (srv *server) alertFinished(s *session) {
 	a.last[s.id] = time.Now()
 	one := alertOf(s, finished)
 	one.done = true
-	if a.group = append(a.group, one); len(a.group) == 1 {
-		time.AfterFunc(max(groupWait, groupEvery-time.Since(a.ended)), srv.tellFinished)
+	a.group = append(a.group, one)
+	if a.timer != nil {
+		return
 	}
-}
-
-// tellFinished makes one warning of the sessions that finished together.
-func (srv *server) tellFinished() {
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	srv.flushFinished()
+	round := a.round
+	a.timer = time.AfterFunc(max(groupWait, groupEvery-time.Since(a.ended)), func() {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		if a.round == round {
+			srv.flushFinished()
+		}
+	})
 }
 
 // flushFinished queues the warning of the sessions waiting to be told, if any.
 // The caller holds mu.
 func (srv *server) flushFinished() {
+	if srv.alerts.timer != nil {
+		srv.alerts.timer.Stop()
+		srv.alerts.timer = nil
+		srv.alerts.round++
+	}
 	if len(srv.alerts.group) == 0 {
 		return
 	}

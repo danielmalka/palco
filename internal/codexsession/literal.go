@@ -4,8 +4,9 @@ import "bytes"
 
 // literal turns the object written at the start of code into JSON: keys without
 // quotes, any kind of quotes and trailing commas. It returns nil for what it
-// cannot read, such as a variable in place of a value.
-func literal(code string) []byte {
+// cannot read, such as a variable in place of a value. end is where the object
+// ends in code.
+func literal(code string) (object []byte, end int) {
 	var out []byte
 	depth := 0
 	for i := 0; i < len(code); i++ {
@@ -25,7 +26,7 @@ func literal(code string) []byte {
 				case b == '\n':
 					out = append(out, '\\', 'n')
 				case c == '`' && b == '$' && i+1 < len(code) && code[i+1] == '{':
-					return nil
+					return nil, 0
 				default:
 					out = append(out, b)
 				}
@@ -40,7 +41,7 @@ func literal(code string) []byte {
 			}
 			out = append(out, c)
 			if depth--; depth <= 0 {
-				return out
+				return out, i + 1
 			}
 		case isName(c):
 			end := i
@@ -61,7 +62,7 @@ func literal(code string) []byte {
 			out = append(out, c)
 		}
 	}
-	return nil
+	return nil, 0
 }
 
 func isName(c byte) bool {

@@ -366,10 +366,17 @@ func TestPastStaysUntilDismissed(t *testing.T) {
 	c.send(protocol.Msg{Type: protocol.TypeResume, ID: "a", Cols: 80, Rows: 24, Env: []string{"PATH=/usr/bin:/bin"}})
 	c.skipTo(protocol.TypeOpened)
 	c.send(protocol.Msg{Type: protocol.TypeClose, ID: "b"}) // dismissed
-	for strings.HasPrefix(ids(c.skipTo(protocol.TypeSessions).Past), "a") || strings.Contains(lastLine(t, filepath.Join(home, ".palco", "history.jsonl")), `"id":"a"`) {
+	// The history says it: a list may have come before what it tells was written.
+	written := func(id, what string) bool {
+		for line := range strings.SplitSeq(readFile(t, filepath.Join(home, ".palco", "history.jsonl")), "\n") {
+			if strings.Contains(line, `"id":"`+id+`"`) && strings.Contains(line, what) {
+				return true
+			}
+		}
+		return false
 	}
-	waitFor(t, "b ended", func() bool {
-		return strings.Contains(lastLine(t, filepath.Join(home, ".palco", "history.jsonl")), `"result":"encerrada"`)
+	waitFor(t, "a resumed and b ended", func() bool {
+		return written("a", `"resumed":true`) && written("b", `"result":"encerrada"`)
 	})
 	d.stop(t)
 	spawn(t)

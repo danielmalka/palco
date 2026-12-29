@@ -10,7 +10,10 @@ Ao abrir `claude`, pelo formulário ou por `palco -- claude`, o Palco acrescenta
 
 - `--settings '{"statusLine":{"type":"command","command":"'<caminho do palco>' statusline"},"hooks":{…}}'`, logo depois de `claude`. Os seus argumentos seguem iguais e na mesma ordem. `padding`, `refreshInterval` e `hideVimModeIndicator` da sua statusline são repetidos ali.
 - A variável de ambiente `PALCO_SESSION`, com o identificador da sessão.
-- Com `tarefas` ligada: a variável `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (se você já definiu essa variável, vale o seu valor) e, no mesmo `--settings`, os ganchos `PostToolUse` (para `TaskCreate` e `TaskUpdate`) e `SessionStart`, que rodam `'<caminho do palco>' hook`, com limite de 5 segundos. O Claude Code soma esses ganchos aos seus, que continuam rodando. Eles não imprimem nada e sempre saem com 0.
+- No mesmo `--settings`, os ganchos `PermissionRequest`, `PostToolUse`, `PostToolUseFailure` e `PermissionDenied` (todas as ferramentas), que rodam `'<caminho do palco>' hook`, com limite de 5 segundos. São eles que alimentam a tela de aprovação: o primeiro conta o pedido; os outros, que a ferramenta rodou, falhou ou foi negada no modo automático. Recusar a pergunta não chama gancho: o pedido sai quando a sessão deixa de esperar. Não vão quando o comando pula as permissões (`--dangerously-skip-permissions` ou `--permission-mode bypassPermissions`).
+- Com `tarefas` ligada: a variável `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (se você já definiu essa variável, vale o seu valor) e, no mesmo `--settings`, o gancho `SessionStart` e, nas sessões que pulam permissões, o `PostToolUse` só para `TaskCreate` e `TaskUpdate`.
+
+O Claude Code soma esses ganchos aos seus, que continuam rodando. Eles não imprimem nada e sempre saem com 0: o Palco nunca responde a um pedido de aprovação. No `PermissionRequest` sem resumo, o gancho lê o fim da transcrição da conversa (até 256 KiB) para achar a última frase do agente. O pedido (comando, diff, resumo; até 256 KiB, 8 por sessão) fica só em memória no processo do Palco e sai quando a sessão deixa de esperar você.
 
 A cada chamada, `palco statusline`:
 
@@ -48,6 +51,8 @@ Os seus argumentos seguem iguais e na mesma ordem. O que o seu comando já defin
 
 O título traz o identificador da conversa, que o Codex corta nos primeiros 29 caracteres. Quando o Codex termina, fica ocioso ou espera por você, o Palco procura em `sessions/`, de `~/.codex` (ou de `CODEX_HOME`), nas pastas do dia da conversa e dos vizinhos, o único arquivo com esse começo, e lê o fim dele (até 1 MiB): modelo, uso do contexto e lista de tarefas. Sem arquivo, ou com mais de um, o card mostra "sem dado". O formato é interno do Codex: se mudar, também "sem dado". O nome das tarefas fica só em memória.
 
+Quando a sessão espera por você, o Palco também procura nesse trecho as chamadas sem resposta, para a tela de aprovação: um `exec_command` ou um `apply_patch` com o valor escrito por inteiro. Com variável, laço, mais de uma ferramenta, outra chamada pendente, campo desconhecido, linha ilegível ou um começo de turno fora do trecho lido, não há pedido. O que muda como o comando roda (shell, permissões, terminal, liberação de prefixo) aparece na tela.
+
 ## Histórico
 
 O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 0600 numa pasta 0700, uma linha de JSON (com a pasta inteira e o nome digitado para abrir) quando a sessão abre, outra quando termina e outra quando muda o identificador da conversa ou, no Claude Code, o tema. Vale a última linha de cada sessão.
@@ -55,7 +60,7 @@ O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 
 | Campo | O que é |
 |---|---|
 | `id` | identificador da sessão no Palco |
-| `cli` | `Claude Code`, `Codex`, `OpenCode`, `shell` ou o nome do programa, sem argumentos |
+| `cli` | `Claude Code`, `Codex`, `OpenCode`, `Pi`, `Antigravity`, `shell` ou o nome do programa, sem argumentos |
 | `project` | nome da pasta, sem o caminho |
 | `title` | o tema da sessão no Claude Code, gravado quando aparece ou muda (mudanças seguidas viram uma linha só) e na linha do fim; nas outras, no shell e na linha do começo, "sem título" |
 | `started`, `ended` | datas, em milissegundos desde 1970 |
@@ -164,4 +169,4 @@ Para desligar só as tarefas e manter o resto:
 tarefas = false
 ```
 
-As CLIs abrem sem a ferramenta de tarefas ligada pelo Palco, sem o gancho e sem a contagem no título. As duas chaves também mudam na aba Configurações. Se o arquivo for um link simbólico, ele não é lido: valem os padrões e a tela avisa. Os outros arquivos de `~/.palco` não podem ser links.
+As CLIs abrem sem a ferramenta de tarefas ligada pelo Palco, sem os ganchos de tarefas e sem a contagem no título. A tela de aprovação continua. As duas chaves também mudam na aba Configurações. Se o arquivo for um link simbólico, ele não é lido: valem os padrões e a tela avisa. Os outros arquivos de `~/.palco` não podem ser links.

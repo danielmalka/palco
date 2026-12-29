@@ -25,6 +25,10 @@ var (
 	colPurple = rgb(0xbb9af7)
 	colAlert  = rgb(0x3a2c17) // behind the card that needs the owner
 	colFaded  = rgb(0x66522c) // amber at a quarter over it: the off half of a blink
+	colAdd    = rgb(0x163824) // behind a line that comes, and one that goes
+	colDel    = rgb(0x43202a)
+	colDanger = rgb(0x4a1d24) // behind a command, dangerous or not
+	colCode   = rgb(0x23252f)
 )
 
 func rgb(v uint32) color.Color {

@@ -113,30 +113,48 @@ func Owned(paths ...string) bool {
 
 // CheckPeer reports an error unless the other end of a Unix socket connection
 // runs as uid.
-// shortcut: SO_PEERCRED is Linux only; Windows and macOS need their own.
 func CheckPeer(nc net.Conn, uid int) error {
+	peer, err := credentials(nc)
+	if err != nil {
+		return err
+	}
+	if int(peer.Uid) != uid {
+		return fmt.Errorf("the other end of the socket belongs to another user (%d)", peer.Uid)
+	}
+	return nil
+}
+
+// PeerPID is the process at the other end of a Unix socket connection: the one
+// that listens on it.
+func PeerPID(nc net.Conn) (int, error) {
+	peer, err := credentials(nc)
+	if err != nil {
+		return 0, err
+	}
+	return int(peer.Pid), nil
+}
+
+// shortcut: SO_PEERCRED is Linux only; Windows and macOS need their own.
+func credentials(nc net.Conn) (*syscall.Ucred, error) {
 	sc, ok := nc.(syscall.Conn)
 	if !ok {
-		return errors.New("the peer of this connection cannot be checked")
+		return nil, errors.New("the peer of this connection cannot be checked")
 	}
 	raw, err := sc.SyscallConn()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var peer *syscall.Ucred
 	var credErr error
 	if err := raw.Control(func(fd uintptr) {
 		peer, credErr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	if credErr != nil {
-		return fmt.Errorf("check the peer: %w", credErr)
+		return nil, fmt.Errorf("check the peer: %w", credErr)
 	}
-	if int(peer.Uid) != uid {
-		return fmt.Errorf("the other end of the socket belongs to another user (%d)", peer.Uid)
-	}
-	return nil
+	return peer, nil
 }
 
 // Lock takes an exclusive lock on a file, held until it is closed or the

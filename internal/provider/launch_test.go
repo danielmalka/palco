@@ -11,6 +11,17 @@ import (
 
 func mine(...string) bool { return true }
 
+// noHooks is the settings without the hooks, which have their own tests.
+func noHooks(settings string) string {
+	var all map[string]any
+	if json.Unmarshal([]byte(settings), &all) != nil {
+		return settings
+	}
+	delete(all, "hooks")
+	out, _ := json.Marshal(all)
+	return string(out)
+}
+
 func TestLaunch(t *testing.T) {
 	env := []string{"HOME=" + t.TempDir(), "PALCO_SESSION=old"}
 	on := LaunchOptions{Self: "/opt/it's/palco", SessionID: "new", Dir: t.TempDir(), Extras: true, Owned: mine}
@@ -18,6 +29,9 @@ func TestLaunch(t *testing.T) {
 	want := []string{"claude", "--settings",
 		`{"statusLine":{"command":"'/opt/it'\\''s/palco' statusline","type":"command"}}`,
 		"--model", "a b", "--", "--settings"}
+	if len(argv) > 2 {
+		argv[2] = noHooks(argv[2])
+	}
 	if !slices.Equal(argv, want) {
 		t.Errorf("argv %q", argv)
 	}
@@ -188,7 +202,7 @@ func TestLaunchCopiesOnlyValidValues(t *testing.T) {
 		put(t, filepath.Join(home, ".claude", "settings.json"), `{"statusLine":`+value+`}`)
 		argv, _ := Launch(Claude, []string{"claude"}, []string{"HOME=" + home},
 			LaunchOptions{Self: "p", Dir: home, Extras: true, Owned: mine})
-		if got := argv[2]; got != `{"statusLine":{"command":"'p' statusline",`+want+`"type":"command"}}` {
+		if got := noHooks(argv[2]); got != `{"statusLine":{"command":"'p' statusline",`+want+`"type":"command"}}` {
 			t.Errorf("%s: %s", value, got)
 		}
 	}

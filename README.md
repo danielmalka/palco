@@ -41,7 +41,7 @@ Ao trocar de versão, as sessões antigas continuam vivas no processo da versão
 
 ## Atalhos
 
-O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sessão, todo o resto vai para a CLI.
+O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sessão, o resto vai para a CLI, menos por um instante (300 ms) quando a sessão da frente muda sem você pedir, para uma tecla não cair na sessão errada.
 
 | Atalho | O que faz |
 |---|---|
@@ -53,7 +53,7 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 | `ctrl+] k` | sessão anterior |
 | `ctrl+] j` | próxima sessão |
 | `ctrl+] 1-9` | ir para a sessão de 1 a 9 |
-| `ctrl+] x` | fechar a sessão |
+| `ctrl+] x` | fechar a sessão, nas abas Sessão e Segundo plano |
 | `ctrl+] q` | sair sem encerrar nada |
 | `ctrl+] ?` | mostrar os atalhos |
 | `ctrl+] ctrl+]` | enviar `ctrl+]` à CLI |
@@ -98,6 +98,22 @@ As duas CLIs abrem com a ferramenta de tarefas ligada: o card mostra `3/7` e a a
 - **ATIVIDADE RECENTE**: hora, projeto e o que houve (começou, precisa de você, terminou, saiu), também com a janela fechada. O processo em segundo plano guarda as últimas 50 só em memória; a tela mostra até 6.
 
 Setas escolhem a linha, Enter (ou o clique) vai à sessão e Esc volta à aba Sessão. Uma sessão em 2º plano volta à barra quando você vai a ela. O Palco não responde nada por você.
+
+## Aprovação
+
+Em **PRECISA DE VOCÊ**, Enter (ou `ver ▶`) numa sessão do Claude Code ou do Codex que contou o que quer fazer abre a tela de aprovação: o resumo da CLI ou a última frase do agente; numa edição, os arquivos com as linhas novas (`+`) e removidas (`-`); num comando, o comando inteiro, parte por parte, com explicação e alertas. Sem esses dados, Enter vai direto para a sessão.
+
+**A tela não aprova nem nega nada.** Você responde na própria CLI: Enter leva até ela, Esc volta, setas, PgUp, PgDn, Home e End rolam.
+
+Os alertas vêm primeiro. O resumo aparece em até 4 linhas, dizendo se é da CLI ou do agente. Caractere que não apareceria é marcado (`␍`, `‹U+200B›`), a tela diz que há caracteres escondidos e não separa o comando; letra de outro alfabeto no meio de palavra latina também gera alerta. O que foi cortado é dito. Só é separado o que dá para ler por inteiro: texto, aspas simples e `$NOME` ou `${NOME}` entre aspas duplas (mostrado como escrito, sem o valor). `$X` fora de aspas, `$(…)`, crase, `{a,b}`, comentário, quebra de linha ou curinga no lugar do programa fazem o comando aparecer sem alteração.
+
+O que ela não garante:
+
+- A explicação vem de regras fixas e os alertas, de uma lista fixa. Comando sem alerta **não** é comando seguro. Vale a pergunta que a CLI mostra.
+- Com mais de um pedido, a tela lista todos, do mais antigo ao mais novo; a CLI pergunta um de cada vez, e um já aprovado pode continuar na lista até a ferramenta terminar.
+- O Claude Code não informa números de linha, nem o que sai num arquivo escrito inteiro ("sem dado").
+- No Codex os dados vêm do arquivo da conversa, de formato interno: só chamadas simples de comando e de `apply_patch` são lidas. Na dúvida (outra chamada pendente, campo desconhecido, trecho não lido), a tela não abre.
+- Nada do pedido é gravado em disco.
 
 ## Estado no card
 

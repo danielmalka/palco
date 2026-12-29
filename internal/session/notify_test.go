@@ -391,6 +391,26 @@ printf '\033]7501;state=working\033\\'; cat`))
 	}
 }
 
+// R38: with "nada" nothing is said, neither of a wait nor of an end.
+func TestNoticeNone(t *testing.T) {
+	home := newHome(t)
+	fakeWarnings(t, home)
+	mustMkdir(t, filepath.Join(home, ".palco"))
+	if err := os.WriteFile(filepath.Join(home, ".palco", "config.toml"), []byte("notificacao = \"nada\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spawn(t)
+	waitSocket(t, home)
+	c := connect(t)
+	c.start(request(home, `printf '\033]7501;state=blocked\033\\'; : > blocked; cat`))
+	c.start(request(home, "exit 0"))
+	waitFor(t, "the wait", exists(filepath.Join(home, "blocked")))
+	c.skipTo(protocol.TypeExited)
+	if got := warnings(t, filepath.Join(home, "warned")); got != "" {
+		t.Errorf("warned %q", got)
+	}
+}
+
 // A session only shown is not looked at: the window says so, and until it does,
 // as on the overview it opens on, or in a window that just took over, the end is
 // told.

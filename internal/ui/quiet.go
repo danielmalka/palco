@@ -158,7 +158,10 @@ func (m *model) arrive() {
 	if !m.awaiting() || !now().Before(m.queueUntil) || m.needsOwner(m.want) {
 		typed = nil
 	}
-	if m.screen == screenOverview {
+	if m.screen == screenApproval {
+		m.quietUntil = now().Add(quiet) // it was asked for from there
+	}
+	if m.screen == screenOverview || m.screen == screenApproval {
 		m.screen = screenSession
 	}
 	// A click aimed at what was there before does not reach it.

@@ -41,6 +41,9 @@ type Data struct {
 	// Used and Window are tokens of the context; Window is 0 when not told.
 	Used, Window int
 	Plan         []Step // the last list of tasks; nil when none is in what is read
+	// Pending are the calls with no answer yet, oldest first; none when any of
+	// them cannot be read for sure.
+	Pending []provider.Request
 }
 
 // Step is one task.
@@ -77,10 +80,14 @@ func Read(path string) (d Data, err error) {
 	if from > 0 { // it starts in the middle of a line
 		_, data, _ = bytes.Cut(data, []byte("\n"))
 	}
+	// What was left unread may hide a call, until a turn starts.
+	asked := calls{unsure: from > 0}
 	for line := range bytes.SplitSeq(data, []byte("\n")) {
 		d.take(line)
+		asked.take(line)
 	}
-	if d.Model == "" && d.Window == 0 && d.Plan == nil {
+	d.Pending = asked.pending()
+	if d.Model == "" && d.Window == 0 && d.Plan == nil && d.Pending == nil {
 		return d, errNoData
 	}
 	return d, nil
@@ -200,7 +207,8 @@ func (d *Data) take(line []byte) {
 		// The call is code; the last one in it is the list in effect.
 		const call = "tools.update_plan("
 		if at := strings.LastIndex(p.Input, call); at >= 0 {
-			d.Plan = plan(literal(p.Input[at+len(call):]))
+			args, _ := literal(p.Input[at+len(call):])
+			d.Plan = plan(args)
 		}
 	}
 }

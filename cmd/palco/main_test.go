@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -390,25 +391,20 @@ func TestBackgroundProcessLost(t *testing.T) {
 	}
 }
 
-// daemonPid finds the background process of this test by its HOME.
+// daemonPid asks the socket of the HOME of this test who listens on it: no
+// other process is looked at.
 func daemonPid(t *testing.T, home string) int {
 	t.Helper()
-	out, err := exec.Command("pgrep", "-f", " daemon$").Output()
+	nc, err := net.Dial("unix", filepath.Join(home, ".palco", "palco.sock"))
+	if err != nil {
+		t.Fatal("no background process: ", err)
+	}
+	defer func() { _ = nc.Close() }()
+	pid, err := platform.PeerPID(nc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range strings.Fields(string(out)) {
-		env, _ := os.ReadFile("/proc/" + field + "/environ")
-		if strings.Contains(string(env), "HOME="+home+"\x00") {
-			var pid int
-			for _, c := range field {
-				pid = pid*10 + int(c-'0')
-			}
-			return pid
-		}
-	}
-	t.Fatal("no background process")
-	return 0
+	return pid
 }
 
 // The session is shown as it was in the next window.

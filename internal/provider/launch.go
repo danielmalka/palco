@@ -87,15 +87,25 @@ func Launch(k Kind, argv, env []string, o LaunchOptions) ([]string, []string) {
 		line["hideVimModeIndicator"] = hide
 	}
 	added := map[string]any{"statusLine": line}
+	// Claude Code adds these to the hooks of the owner, which keep running. The
+	// hook prints nothing: it adds no context and answers no question.
+	run := []any{map[string]any{"type": "command", "command": self + " hook", "timeout": 5}}
+	hooks := map[string]any{}
 	if o.Tasks {
-		// Claude Code adds these to the hooks of the owner, which keep running.
 		// SessionStart tells a conversation after /clear, which keeps the tasks,
-		// from one that does not. The hook prints nothing: it adds no context.
-		run := []any{map[string]any{"type": "command", "command": self + " hook", "timeout": 5}}
-		added["hooks"] = map[string]any{
-			"PostToolUse":  []any{map[string]any{"matcher": "TaskCreate|TaskUpdate", "hooks": run}},
-			"SessionStart": []any{map[string]any{"hooks": run}},
+		// from one that does not.
+		hooks["PostToolUse"] = []any{map[string]any{"matcher": "TaskCreate|TaskUpdate", "hooks": run}}
+		hooks["SessionStart"] = []any{map[string]any{"hooks": run}}
+	}
+	if !skipsPermissions(argv) {
+		hooks[approvalEvent] = []any{map[string]any{"hooks": run}}
+		// Every tool that ran, failed or was denied: its request is answered.
+		for _, event := range answeredEvents {
+			hooks[event] = []any{map[string]any{"hooks": run}}
 		}
+	}
+	if len(hooks) > 0 {
+		added["hooks"] = hooks
 	}
 	settings, err := json.Marshal(added)
 	if err != nil {

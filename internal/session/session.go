@@ -100,6 +100,7 @@ type session struct {
 	report     report      // guarded by server.mu
 	told       told        // guarded by server.mu
 	tasks      tasks       // guarded by server.mu
+	asks       asks        // guarded by server.mu
 	options    options     // set before the session is listed
 	peeking    atomic.Bool // a peek is on its way
 	srv        *server

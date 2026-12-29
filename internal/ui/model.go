@@ -93,6 +93,7 @@ type model struct {
 
 	activity []protocol.Event // as the background process told, oldest first
 	past     pastList         // see past.go
+	appr     approval         // see approval.go
 	// The window has no focus; a terminal that does not tell counts as having it.
 	// watched is what the process was last told is looked at.
 	blurred bool
@@ -206,6 +207,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Walked away from, the session asked for is not put in front later.
 	m.away = m.asked != nil && (m.away || m.screen != screenNew)
 	m.pickFollow()
+	m.syncApproval()
 	m.tellWatched()
 	// The overview and the background show ages, which move by the minute.
 	if !m.ticking && (m.screen == screenOverview || m.screen == screenBack) {
@@ -395,6 +397,8 @@ func (m *model) receive(in incoming) tea.Cmd {
 		return tea.Quit
 	case msg.Type == protocol.TypeError && m.want != "" && msg.ID == m.want:
 		m.want = "" // it will not come
+	case msg.Type == protocol.TypeRequest:
+		m.takeRequests(msg)
 	case msg.Type == protocol.TypeHistory:
 		m.found(msg)
 	case msg.Type == protocol.TypeWarning:

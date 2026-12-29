@@ -110,7 +110,7 @@ func (m *model) right(g *grid, x, w, h int) {
 	if n := m.waiting(); n > 0 {
 		general = fmt.Sprintf("Geral !%d", n)
 	}
-	at := tab(x+1, general, m.screen == screenOverview, m.openOverview)
+	at := tab(x+1, general, m.screen == screenOverview || m.screen == screenApproval, m.openOverview)
 	at = tab(at, "Sessão", m.screen == screenSession, func() { m.screen = screenSession })
 	at = tab(at, back, m.screen == screenBack, m.openBack)
 	at = tab(at, "Histórico", m.screen == screenHistory, m.openHistory)
@@ -119,6 +119,9 @@ func (m *model) right(g *grid, x, w, h int) {
 	g.text(x, 1, rule, fg(colDim), w)
 	c := m.current()
 	switch {
+	case m.screen == screenApproval:
+		m.drawApproval(g, x, w, h)
+		return
 	case m.screen == screenNew:
 		m.drawNew(g, x, w, h)
 		return

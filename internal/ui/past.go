@@ -130,6 +130,10 @@ func (m *model) drawPast(g *grid, e protocol.HistoryEntry, x, y, w int) {
 	}
 	warn := !e.Resumable && m.past.failedID != e.ID
 	switch {
+	case m.past.failedID == e.ID && m.past.failed != "" && bare:
+		// The reason under what tells the entry apart, in the line left between entries.
+		g.text(x+6, y+1, title, fg(colDim), w-8)
+		g.text(x+6, y+2, "✗ "+m.past.failed, fg(colRed), w-8)
 	case m.past.failedID == e.ID && m.past.failed != "":
 		g.text(x+6, y+1, "✗ "+m.past.failed, fg(colRed), w-8)
 	case warn && bare: // the warning goes up, beside the name
