@@ -17,8 +17,9 @@ var ownerLimit = 5 * time.Second
 
 // statusline is the statusline Palco gives to Claude Code: it tells the
 // background process what came in, then runs the owner's statusline with the
-// same input, whose output and exit code are this one's. Nothing is recorded,
-// and Palco's own failures are silent, so as not to spoil the line.
+// same input, whose output and exit code are this one's. It writes no file; the
+// background process keeps the name of the session as its title in the history.
+// Palco's own failures are silent, so as not to spoil the line.
 func statusline(args []string, in io.Reader, out, errOut io.Writer) int {
 	input, err := io.ReadAll(in)
 	if err != nil {

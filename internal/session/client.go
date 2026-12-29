@@ -23,6 +23,9 @@ type client struct {
 	stale   chan struct{} // what a session says of itself changed
 	shown   *session      // guarded by server.mu
 	greeted bool          // used by the reader only
+	// The search of the history, guarded by server.mu.
+	searching bool
+	query     *string // asked while one ran
 	// replaced is guarded by server.mu: a screen that was taken over is not
 	// heard again.
 	replaced bool

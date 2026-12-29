@@ -1,5 +1,5 @@
 // Package session is the background process: it holds the programs and their
-// emulators, and serves the screen over a socket. It records nothing.
+// emulators, and serves the screen over a socket. Of the sessions it records their history only.
 package session
 
 import (
@@ -9,10 +9,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/danielmalka/palco/internal/config"
+	"github.com/danielmalka/palco/internal/history"
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/terminal"
 )
+
+// The settings are read through the descriptor checks of platform.
+func init() { config.Open = platform.OpenOwned }
 
 // NewEmulator builds the emulator of each session. The program sets it before
 // Run.
@@ -26,6 +31,7 @@ const startGrace = 5 * time.Second
 
 type server struct {
 	listener *net.UnixListener
+	history  historian // nil in some tests
 
 	mu        sync.Mutex
 	cancelled chan struct{} // of the opens that wait, nil when none took it
@@ -59,6 +65,10 @@ func Run() error {
 	}
 	defer func() { _ = lock.Close() }()
 
+	log, err := history.Open(dir)
+	if err != nil {
+		return err
+	}
 	stop := platform.Shutdown()
 	listener, err := platform.Listen(socketPath(dir))
 	if err != nil {
@@ -69,7 +79,7 @@ func Run() error {
 		return err
 	}
 
-	srv := &server{listener: listener, sessions: map[string]*session{}, ended: map[string]bool{}, clients: map[*client]bool{}}
+	srv := &server{listener: listener, history: log, sessions: map[string]*session{}, ended: map[string]bool{}, clients: map[*client]bool{}}
 	go func() {
 		<-stop
 		srv.mu.Lock()
@@ -196,6 +206,8 @@ func (srv *server) report(id, text string) {
 func (srv *server) supervise(s *session) {
 	defer srv.running.Done()
 	code, last := s.run()
+	// Before the session leaves the map, which keeps the process.
+	kept := srv.keepEnd(s, code)
 	// The last frame goes with the end, shown or not: a program that fails at
 	// once says why only there.
 	exited := protocol.Msg{Type: protocol.TypeExited, ID: s.id, Code: code, Frame: last}
@@ -209,6 +221,9 @@ func (srv *server) supervise(s *session) {
 			srv.screen.shown = nil
 		}
 		srv.screen.push(exited)
+	}
+	if !kept {
+		srv.warn(msgNotKept) // after exited, which may change what is shown
 	}
 	srv.notify() // after exited, which has the last frame
 	srv.leaveIfIdle()

@@ -45,6 +45,11 @@ const (
 	// process confirms with a message of this type that lists the sessions, after
 	// which none of those dropped is listed.
 	TypeCancel = "cancel"
+	// TypeHistory asks for the sessions of the history that match Text. The
+	// reply has the same type, the Text asked, History, newest first, Code 1
+	// when the history could not be read and Code 2 when only the newest 500
+	// sessions are in History.
+	TypeHistory = "history"
 )
 
 // Cancelled is the text of the error of an open that was dropped.
@@ -63,6 +68,8 @@ const (
 	TypeExited   = "exited"
 	TypeReplaced = "replaced"
 	TypeError    = "error"
+	// TypeWarning has in Text something to show the owner, of no request.
+	TypeWarning = "warning"
 )
 
 // Errors of Conn. A malformed line leaves the connection usable; a line that is
@@ -186,6 +193,18 @@ type Msg struct {
 	Frame    *terminal.Frame `json:"frame,omitempty"`    // in exited, the last one
 	Code     int             `json:"code,omitempty"`     // exit code, 128+n for signal n
 	Activity []Event         `json:"activity,omitempty"` // in sessions, oldest first
+	History  []HistoryEntry  `json:"history,omitempty"`
+}
+
+// HistoryEntry is a session of the history.
+type HistoryEntry struct {
+	ID      string `json:"id"`
+	CLI     string `json:"cli"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	Started int64  `json:"started"` // Unix time in milliseconds
+	Ended   int64  `json:"ended,omitempty"`
+	Result  string `json:"result,omitempty"`
 }
 
 // Event is one change of a session, as the background process saw it.

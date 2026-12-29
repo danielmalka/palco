@@ -2,44 +2,66 @@ package ui
 
 import (
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/danielmalka/palco/internal/config"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
 const locks = tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
 
+// isPrefix reports that k is the prefix of the settings.
+func (m *model) isPrefix(k tea.Key) bool {
+	code, _ := config.PrefixKey(m.set.Prefix)
+	return k.Code == code && k.Mod&^locks == tea.ModCtrl
+}
+
 // key drops what quiet.go asks for and acts on the rest.
 func (m *model) key(k tea.Key) tea.Cmd {
-	isPrefix := k.Code == ']' && k.Mod&^locks == tea.ModCtrl
+	m.tellsRepeats = m.tellsRepeats || k.IsRepeat
+	if done, cmd := m.again(k); done {
+		return cmd
+	}
+	m.flush() // another key: the one held comes first
 	// ctrl+c, the prefix and the key after it are asked for on purpose.
-	if isPrefix || m.prefix || k.Code == 'c' && k.Mod&^locks == tea.ModCtrl {
+	if m.isPrefix(k) || m.prefix || k.Code == 'c' && k.Mod&^locks == tea.ModCtrl {
 		m.keyUntil = time.Time{}
 	} else if m.drop(k.Code) {
 		return nil
 	}
-	m.closed = false
+	m.closed, m.letter = false, false
 	cmd := m.act(k)
 	if m.closed {
 		m.waitFor(k.Code)
+		m.late.on = m.letter
 	}
 	return cmd
 }
 
-// act handles the prefix, ctrl+], and sends the rest to the program.
+// act handles the prefix and sends the rest to the program.
 func (m *model) act(k tea.Key) tea.Cmd {
-	mod := k.Mod &^ locks
-	isPrefix := k.Code == ']' && mod == tea.ModCtrl
-	m.notice = ""
+	isPrefix := m.isPrefix(k)
+	m.notice, m.warning = "", ""
 	switch {
 	case m.prefix:
 		m.prefix = false
 		if isPrefix && m.onCLI() {
 			break // twice sends one
 		}
-		return m.command(k)
+		cmd := m.command(k)
+		// Held, the key must not reach the program it left in front, where a
+		// repeated "1" approves a command.
+		if m.onCLI() {
+			m.closed, m.letter = true, unicode.IsLetter(k.Code)
+		}
+		return cmd
+	// The key being recorded may be the prefix.
+	case m.screen == screenSettings && m.opts.recording != "" && m.confirm == nil && !m.help:
+		m.record(k)
+		return nil
 	case isPrefix:
 		m.prefix = true
 		return nil
@@ -66,6 +88,12 @@ func (m *model) act(k tea.Key) tea.Cmd {
 	case m.screen == screenOverview:
 		m.overviewKey(k)
 		return nil
+	case m.screen == screenHistory:
+		m.historyKey(k)
+		return nil
+	case m.screen == screenSettings:
+		m.settingsKey(k)
+		return nil
 	case !m.onCLI():
 		return nil
 	}
@@ -84,6 +112,7 @@ func keyMsg(k tea.Key) protocol.Msg {
 // pressed there stays the program's until released: beyond the area it is held
 // at the edge. What starts outside never reaches the program: it is Palco's.
 func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
+	m.flush() // typed before
 	x, y := e.X-m.left(), e.Y-areaTop
 	cols, rows := m.area()
 	inside := m.onCLI() && x >= 0 && x < cols && y >= 0 && y < rows && e.Y < m.height-1
@@ -113,12 +142,12 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 		m.held &^= bit
 	case terminal.MouseWheel:
 		if !inside {
-			if m.screen == screenOverview && e.X >= m.left() && m.confirm == nil && !m.help {
+			if e.X >= m.left() && m.confirm == nil && !m.help {
 				switch e.Button {
 				case tea.MouseWheelUp:
-					m.pickStep(-1)
+					m.wheel(-1)
 				case tea.MouseWheelDown:
-					m.pickStep(1)
+					m.wheel(1)
 				}
 			}
 			if e.X < m.side() && e.Y < m.height-1 && m.confirm == nil && !m.help {
@@ -135,6 +164,18 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 	m.last = terminal.Mouse{Kind: kind, Button: int(e.Button), X: max(0, min(x, cols-1)), Y: max(0, min(y, rows-1)), Mod: int(e.Mod)}
 	ev := m.last
 	m.input(protocol.Msg{Type: protocol.TypeMouse, Mouse: &ev})
+}
+
+// wheel moves what the screen of Palco in front lists.
+func (m *model) wheel(d int) {
+	switch m.screen {
+	case screenOverview:
+		m.pickStep(d)
+	case screenHistory:
+		m.historyScroll(d)
+	case screenSettings:
+		m.settingsStep(d)
+	}
 }
 
 // releaseHeld releases, where the mouse last was, the buttons whose release the
@@ -155,6 +196,7 @@ func (m *model) press(x, y int) {
 	if !m.attached || y >= m.height-1 {
 		return
 	}
+	m.opts.recording = "" // any click ends it; a row then starts its own
 	if do := m.chrome(min(m.width, maxSide+m.left()), min(m.height, maxSide+areaTop+1)).hit(x, y); do != nil {
 		do()
 	}

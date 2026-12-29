@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/danielmalka/palco/internal/config"
 	"github.com/danielmalka/palco/internal/protocol"
 )
 
@@ -131,45 +132,63 @@ func (m *model) closeCard(id string) {
 	}
 }
 
+// pressed reports that k is the key of the action. With caps lock the letter of
+// the key counts; with shift, what it types.
+func (m *model) pressed(k tea.Key, action string) bool {
+	key, mod := m.set.Keys[action], k.Mod&^locks
+	return k.Text == key && mod&^tea.ModShift == 0 || mod == 0 && string(k.Code) == key
+}
+
+// action is the one of k, empty when none. Leaving, the settings and the help
+// come first: a repeated key never takes them away.
+func (m *model) action(k tea.Key) string {
+	for _, id := range []string{"sair", "config", "ajuda"} {
+		if m.pressed(k, id) {
+			return id
+		}
+	}
+	for _, a := range config.Actions {
+		if a.ID != "busca" && m.pressed(k, a.ID) {
+			return a.ID
+		}
+	}
+	return ""
+}
+
 // command is the key after the prefix.
 func (m *model) command(k tea.Key) tea.Cmd {
-	if k.Code == '?' || k.Text == "?" {
+	action := m.action(k)
+	switch {
+	case action == "ajuda":
 		m.help = !m.help && m.confirm == nil
 		return nil
-	}
-	if k.Mod&^locks != 0 {
-		return nil
-	}
-	if k.Code == 'q' {
+	case action == "sair":
 		return tea.Quit
-	}
-	if m.confirm != nil {
+	case m.confirm != nil:
 		return nil // the dialog is answered first
+	}
+	open := map[string]func(){
+		"geral": m.openOverview, "nova": m.openNew, "resgatar": m.openBack,
+		"historico": m.openHistory, "config": m.openSettings,
 	}
 	i := m.index(m.sel)
 	switch {
-	case k.Code == 'n':
+	case open[action] != nil:
 		m.help = false
-		m.openNew()
-	case k.Code == 'r':
-		m.help = false
-		m.openBack()
-	case k.Code == 'g':
-		m.help = false
-		m.openOverview()
-	case k.Code == 'x' && m.screen == screenBack:
+		open[action]()
+	case action == "fechar" && m.screen == screenBack:
 		m.endBack()
-	case k.Code == 'x' && m.screen == screenSession:
+	case action == "fechar" && m.screen == screenSession:
 		m.help = false
 		m.closeCard(m.sel)
-	case k.Code >= '1' && k.Code <= '9':
+	case k.Code >= '1' && k.Code <= '9' && k.Mod&^locks == 0:
 		if n := int(k.Code - '1'); n < len(m.cards) {
 			m.help = false
 			m.visit(m.cards[n].ID)
 		}
-	case (k.Code == 'j' || k.Code == 'k') && len(m.cards) > 0:
+	case (action == "proxima" || action == "anterior") && len(m.cards) > 0:
 		d := 1
-		if k.Code == 'k' {
+		if action == "anterior" {
 			d = len(m.cards) - 1
 		}
 		m.help = false

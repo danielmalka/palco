@@ -39,6 +39,9 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-28: as opções que o Palco passa ao abrir uma CLI, para receber modelo e contexto, não pedem ok numa tela. Valem só para aquela sessão, nenhum arquivo do dono muda, a statusline e o `notify` dele continuam sendo chamados, ficam escritas em `docs/configuracao.md` e desligam por configuração. O pedido de ok (R49) vale só para mudança em arquivo.
 - 2026-12-28: a ferramenta de tarefas das CLIs vem ligada nas sessões abertas pelo Palco, para mostrar o progresso (3/7) e as listas de feito e não feito. Dá para desligar por configuração.
 - 2026-12-28: o Palco abre pseudoterminal só por `internal/platform/open.go`. A `creack/pty` v1.1.24 podia abrir `/dev/pts/0`, o terminal de outro programa, no lugar do novo, e não volta ao projeto. Os testes de regressão que garantem isso não podem ser removidos, pulados nem enfraquecidos.
+- 2026-12-28: a tela de aprovação (diff e comando explicado) será feita para Claude Code e Codex, por último. O Palco nunca responde à CLI: leva o dono à pergunta.
+- 2026-12-28: o aviso sai quando uma sessão precisa do dono e também quando ela termina e ele não está olhando para ela. Dá para desligar.
+- 2026-12-28: ao retomar depois de reiniciar, o Palco repete só o nome digitado (programa ou apelido) e a conversa. Argumentos digitados à mão não vão para o disco e se perdem.
 - 2026-12-28: o dono não testa cada etapa. O que depende dele se junta em um pedido por entrega; os testes automáticos cobrem o resto.
 - 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
 - Repositório privado no início.

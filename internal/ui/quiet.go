@@ -32,7 +32,72 @@ var now = time.Now
 func (m *model) holding() bool { return now().Before(m.quietUntil) }
 
 // waitFor ignores code until it stops repeating.
-func (m *model) waitFor(code rune) { m.quietKey, m.keyUntil = code, now().Add(repeatDelay) }
+func (m *model) waitFor(code rune) {
+	m.quietKey, m.keyUntil, m.late.on = code, now().Add(repeatDelay), false
+}
+
+// The letter of a shortcut may also be the first one typed to the program, as
+// the "j" of "json" after the prefix and "j". So it is not ignored at once: it
+// is held for letterWait. Come again in that time, the key is held down and all
+// of it is ignored; else it is given to the program, in its order. A digit or
+// Enter may answer a question, and is ignored as above.
+const letterWait = 150 * time.Millisecond
+
+type late struct {
+	on  bool     // the key waited for is a letter
+	key *tea.Key // held back
+	sel string   // for this session
+	at  time.Time
+	seq int // of the timer of the key held
+}
+
+// heldDue ends the wait of the key held.
+type heldDue struct{ seq int }
+
+// again handles the letter of the shortcut coming while it is waited for, and
+// reports whether it did. A terminal that tells repeats needs no wait.
+func (m *model) again(k tea.Key) (bool, tea.Cmd) {
+	at := now()
+	if !m.late.on || k.Code != m.quietKey || !at.Before(m.keyUntil) || m.prefix || m.isPrefix(k) {
+		return false, nil
+	}
+	switch {
+	case k.IsRepeat:
+		m.keyUntil = at.Add(repeatGap)
+	case m.tellsRepeats: // pressed again
+		m.late.on, m.keyUntil = false, time.Time{}
+		return false, nil
+	case m.needsOwner(m.sel): // as a digit: it may answer the question
+		return false, nil
+	case m.late.key != nil && at.Sub(m.late.at) <= letterWait: // held down
+		m.late.on, m.late.key, m.keyUntil = false, nil, at.Add(repeatGap)
+	default:
+		m.flush()
+		m.late.key, m.late.sel, m.late.at = &k, m.sel, at
+		m.late.seq++
+		m.keyUntil = at.Add(letterWait)
+		seq := m.late.seq
+		return true, tea.Tick(letterWait, func(time.Time) tea.Msg { return heldDue{seq} })
+	}
+	return true, nil
+}
+
+// flush gives the program the key held, unless what is in front changed.
+func (m *model) flush() {
+	k := m.late.key
+	m.late.key = nil
+	if k != nil && m.sel == m.late.sel && m.onCLI() && !m.holding() && !m.needsOwner(m.sel) {
+		m.input(keyMsg(*k))
+	}
+}
+
+// due ends the wait: what was held was typed.
+func (m *model) due(d heldDue) {
+	if d.seq == m.late.seq && m.late.key != nil {
+		m.flush()
+		m.late.on, m.keyUntil = false, time.Time{}
+	}
+}
 
 // drop reports that a key is to be ignored. Another key ends the wait for the
 // repeats.

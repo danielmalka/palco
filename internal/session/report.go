@@ -31,7 +31,8 @@ type told struct {
 }
 
 // takeReport keeps a report. Any program of the user can send one: only these
-// fields are read, cleaned and cut, and nothing is recorded.
+// fields are read, cleaned and cut. Of them only the topic of Claude Code goes
+// to disk, as the title in the history.
 func (srv *server) takeReport(m protocol.Msg) {
 	clean := func(s string, n int) string { return clip(strings.TrimSpace(plain(clip(s, maxText))), n) }
 	t := told{model: clean(m.Model, maxModel), topic: clean(m.Topic, maxTopic)}
@@ -59,6 +60,7 @@ func (srv *server) takeReport(m protocol.Msg) {
 		return
 	}
 	s.told = t
+	srv.retitle(s)
 	if srv.screen != nil {
 		srv.screen.relist()
 	}

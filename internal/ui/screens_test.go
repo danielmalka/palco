@@ -285,7 +285,7 @@ func TestHelp(t *testing.T) {
 	m, f := window(t, 140, 40, three...)
 	prefixed(m, '?')
 	wants(t, m, "╭─ Atalhos ")
-	for _, s := range shortcuts {
+	for _, s := range newModel(Config{}).shortcuts() {
 		wants(t, m, s[0], s[1])
 	}
 	press(m, 'a', 0)
@@ -389,7 +389,7 @@ func TestReadme(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range shortcuts {
+	for _, s := range newModel(Config{}).shortcuts() {
 		if want := "| `" + s[0] + "` |"; !strings.Contains(string(readme), want) {
 			t.Errorf("no %q", want)
 		}

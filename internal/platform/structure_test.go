@@ -43,7 +43,8 @@ func TestNothingCanOpenAnotherTerminal(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, broken := range forbidden(file, strings.Contains(filepath.ToSlash(path), "internal/platform/")) {
+		platform := strings.Contains(filepath.ToSlash(path), "internal/platform/")
+		for _, broken := range forbidden(file, platform, platform && d.Name() == "open.go") {
 			t.Errorf("%s: %s%s", set.Position(broken.pos), broken.what, why)
 		}
 		return nil
@@ -59,7 +60,8 @@ type found struct {
 }
 
 // forbidden is what a file must not have. Comments are not read.
-func forbidden(file *ast.File, platform bool) (all []found) {
+// The opener of terminals takes the other end from the master, never by name.
+func forbidden(file *ast.File, platform, opener bool) (all []found) {
 	ast.Inspect(file, func(n ast.Node) bool {
 		add := func(what string) { all = append(all, found{n.Pos(), what}) }
 		switch n := n.(type) {
@@ -74,7 +76,7 @@ func forbidden(file *ast.File, platform bool) (all []found) {
 			return false
 		case *ast.BasicLit:
 			value, _ := strconv.Unquote(n.Value)
-			if !platform && (strings.Contains(value, "/dev/ptmx") || strings.Contains(value, "/dev/pts")) {
+			if !platform && strings.Contains(value, "/dev/ptmx") || (!platform || opener) && strings.Contains(value, "/dev/pts") {
 				add("names " + value)
 			}
 		case *ast.Ident:
