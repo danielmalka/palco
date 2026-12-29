@@ -185,10 +185,11 @@ func (s *session) frame() (f terminal.Frame, ok bool) {
 }
 
 // setColors keeps the color not informed. It runs inside with.
-func (s *session) setColors(e terminal.Emulator, fg, bg color.Color) {
+func (s *session) setColors(e terminal.Emulator, fg, bg color.Color) (changed bool) {
 	if fg == nil && bg == nil {
-		return
+		return false
 	}
+	wasFg, wasBg := s.fg, s.bg
 	if fg != nil {
 		s.fg = fg
 	}
@@ -196,6 +197,7 @@ func (s *session) setColors(e terminal.Emulator, fg, bg color.Color) {
 		s.bg = bg
 	}
 	e.SetColors(s.fg, s.bg)
+	return s.fg != wasFg || s.bg != wasBg
 }
 
 // close asks the program to end, and forces it after killAfter.

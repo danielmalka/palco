@@ -102,6 +102,53 @@ func TestPanes(t *testing.T) {
 	}
 }
 
+// A show sends a frame only of a pane that is new or looks different.
+func TestShowSendsOnlyWhatChanged(t *testing.T) {
+	home := newHome(t)
+	spawn(t)
+	waitSocket(t, home)
+	c := connect(t)
+	ids := c.tellers(home, 2)
+	// frames are those sent up to the answer of a list, past a round of them.
+	frames := func(m protocol.Msg) (got []string) {
+		c.send(m)
+		<-time.After(100 * time.Millisecond)
+		c.send(protocol.Msg{Type: protocol.TypeBackground, ID: ids[0]})
+		for {
+			switch r := c.recv(); r.Type {
+			case protocol.TypeFrame:
+				got = append(got, r.ID)
+			case protocol.TypeSessions:
+				return got
+			}
+		}
+	}
+	check := func(name string, m protocol.Msg, want ...string) {
+		t.Helper()
+		if got := frames(m); !slices.Equal(got, want) {
+			t.Errorf("%s: frames of %v, want %v", name, got, want)
+		}
+	}
+	m := split(ids...)
+	check("first", m, ids...)
+	check("the same again", m)
+	m.Beside[0].Cols++
+	check("one resized", m, ids[1])
+	m.Fg, m.Bg = "#010203", "#040506"
+	check("new colors", m, ids...)
+	check("the same colors", m)
+	check("one leaves", split(ids[0]))
+	check("and comes back", split(ids...), ids[1])
+
+	// Sent to the background, it is out of view: the window dropped its frame.
+	c.send(split(ids[0]))
+	for _, background := range []bool{true, false} {
+		c.send(protocol.Msg{Type: protocol.TypeBackground, ID: ids[0], Background: background})
+		c.until(protocol.TypeSessions) // so the next one answers the list asked for
+	}
+	check("back from the background", split(ids[0]), ids[0])
+}
+
 // A show that is refused changes nothing: view, sizes or layout.
 func TestBadShowChangesNothing(t *testing.T) {
 	home := newHome(t)

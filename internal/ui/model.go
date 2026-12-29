@@ -428,9 +428,11 @@ func (m *model) receive(in incoming) tea.Cmd {
 		m.waitFor(tea.KeyEnter)
 	case msg.Type == protocol.TypePeek && msg.ID == m.backID:
 		m.peek = msg.Text
-	case msg.Type == protocol.TypeFrame && msg.ID == m.sel && msg.Frame != nil:
-		if c := m.current(); c != nil {
-			c.frame = *msg.Frame
+	// Also of a session not in front: the process does not send it again while it
+	// stays as it is.
+	case msg.Type == protocol.TypeFrame && msg.Frame != nil:
+		if i := m.index(msg.ID); i >= 0 {
+			m.cards[i].frame = *msg.Frame
 		}
 	case msg.Type == protocol.TypeExited:
 		if m.screen == screenHistory {

@@ -250,6 +250,10 @@ func (srv *server) act(c *client, s *session, m protocol.Msg) error {
 		defer srv.mu.Unlock()
 		if srv.sessions[s.id] == s { // not ended meanwhile
 			s.background = m.Background
+			// The window drops its card, and the frame with it.
+			if m.Background && srv.screen == c {
+				c.hide(s)
+			}
 			srv.notify()
 		}
 		return nil

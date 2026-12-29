@@ -37,6 +37,7 @@ func (srv *server) show(c *client, m protocol.Msg) error {
 	if err != nil {
 		return err
 	}
+	restyled := map[*session]bool{} // resized or recolored: owed a frame
 	for _, p := range asked {
 		srv.mu.Lock()
 		s := srv.sessions[p.ID]
@@ -51,8 +52,11 @@ func (srv *server) show(c *client, m protocol.Msg) error {
 				s.size = size
 				e.Resize(size)
 				_ = s.proc.Resize(size.Cols, size.Rows) // fails only once the program is gone
+				restyled[s] = true
 			}
-			s.setColors(e, fg, bg)
+			if s.setColors(e, fg, bg) {
+				restyled[s] = true
+			}
 		})
 	}
 	srv.mu.Lock()
@@ -60,10 +64,13 @@ func (srv *server) show(c *client, m protocol.Msg) error {
 	if srv.screen != c { // replaced meanwhile
 		return nil
 	}
+	// The window has the frame of a pane that stayed as it was.
+	before := c.shown
 	c.shown = nil
 	for i, p := range asked {
 		if s := srv.sessions[p.ID]; s != nil {
-			c.shown = append(c.shown, pane{s: s, due: true})
+			was := slices.IndexFunc(before, func(q pane) bool { return q.s == s })
+			c.shown = append(c.shown, pane{s: s, due: was < 0 || before[was].due || restyled[s]})
 		} else if i > 0 { // the one of ID was live just now: its exit is on its way
 			c.fail(p.ID, "unknown session")
 		}
