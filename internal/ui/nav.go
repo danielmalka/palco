@@ -97,7 +97,7 @@ func (m *model) opened(id string, asked *protocol.Msg) {
 
 // visit is the owner asking for a session: it comes to the front.
 func (m *model) visit(id string) {
-	m.screen, m.asked, m.want = screenSession, nil, ""
+	m.screen, m.want = screenSession, ""
 	m.quietUntil, m.keyUntil, m.clickUntil = time.Time{}, time.Time{}, time.Time{} // asked for: nothing to drop
 	m.choose(id)
 	m.reveal() // also when it was shown already and the wheel took it away

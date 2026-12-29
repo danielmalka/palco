@@ -20,12 +20,14 @@ var decode = toml.Decode // replaced by a test
 type Config struct {
 	// Extras lets Palco pass options to the CLIs it opens, to receive data.
 	Extras bool
+	// Tasks turns the task tool of those CLIs on; it needs Extras.
+	Tasks bool
 }
 
 // Load reads path. A missing file is the defaults; one that cannot be used is
 // the defaults and a warning to show.
 func Load(path string) (Config, []string) {
-	c := Config{Extras: true}
+	c := Config{Extras: true, Tasks: true}
 	err := read(path, &c)
 	var syntax toml.ParseError
 	switch {
@@ -33,9 +35,9 @@ func Load(path string) (Config, []string) {
 		return c, nil
 	case errors.As(err, &syntax):
 		// The line only: the decoder's text quotes the file.
-		return Config{Extras: true}, []string{fmt.Sprintf("config.toml inválido na linha %d: valem os padrões", syntax.Position.Line)}
+		return Config{Extras: true, Tasks: true}, []string{fmt.Sprintf("config.toml inválido na linha %d: valem os padrões", syntax.Position.Line)}
 	}
-	return Config{Extras: true}, []string{"config.toml não pôde ser lido: valem os padrões"}
+	return Config{Extras: true, Tasks: true}, []string{"config.toml não pôde ser lido: valem os padrões"}
 }
 
 func read(path string, c *Config) (err error) {
@@ -64,12 +66,16 @@ func read(path string, c *Config) (err error) {
 	}
 	var file struct {
 		Extras *bool `toml:"dados_extras"`
+		Tasks  *bool `toml:"tarefas"`
 	}
 	if _, err := decode(string(data), &file); err != nil {
 		return err
 	}
 	if file.Extras != nil {
 		c.Extras = *file.Extras
+	}
+	if file.Tasks != nil {
+		c.Tasks = *file.Tasks
 	}
 	return nil
 }

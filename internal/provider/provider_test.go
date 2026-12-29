@@ -61,6 +61,15 @@ func TestTopic(t *testing.T) {
 		{Claude, "", ""},
 		{Claude, "a plain topic", "a plain topic"},
 		{Codex, "project | Example topic", ""},
+		{Codex, "codex | 01a2bc85-9200-7000-8000-00000... | Example topic", "Example topic"},
+		{Codex, "codex | 01a2bc85-9200-7000-8000-000000000001 | a | b | Tasks 1/3", "a | b"},
+		// A conversation without a name: its title is its own identifier.
+		{Codex, "codex | 01a2bc85-9200-7000-8000-00000... | 01a2bc85-9200-7000-8000-000000000001 | Tasks 0/2", ""},
+		{Codex, "codex | 01a2bc85-9200-7000-8000-00000...", ""},
+		// Without the identifier, or with another cut of it, it is not ours.
+		{Codex, "codex | Example topic", ""},
+		{Codex, "codex | 01a2bc85-9200-7000-8000... | Example topic", ""},
+		{Codex, "codex", ""},
 		{Shell, "✳ ~/dir", "✳ ~/dir"},
 	} {
 		if got := Topic(c.kind, c.title); got != c.want {

@@ -94,6 +94,7 @@ type model struct {
 	confirm *confirm
 	form    form
 	asked   *protocol.Msg // the open the form is waiting for
+	away    bool          // the owner left the form before it came
 	backID  string        // chosen on the background screen
 	backEnd bool          // "Encerrar" has the focus there
 	peek    string        // the preview of the chosen one
@@ -172,6 +173,8 @@ func retryLater() tea.Cmd {
 // failure recorded ends the screen.
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	// Walked away from, the session asked for is not put in front later.
+	m.away = m.asked != nil && (m.away || m.screen != screenNew)
 	m.pickFollow()
 	// The overview and the background show ages, which move by the minute.
 	if !m.ticking && (m.screen == screenOverview || m.screen == screenBack) {
@@ -344,6 +347,8 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeOpened && m.open != nil:
 		m.opened(msg.ID, m.open)
 		m.open = nil
+	case msg.Type == protocol.TypeOpened && m.asked != nil && m.away:
+		m.asked = nil // the list brings it
 	case msg.Type == protocol.TypeOpened && m.asked != nil:
 		m.screen = screenSession
 		m.opened(msg.ID, m.asked)
@@ -374,7 +379,12 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeError && m.open != nil:
 		m.err = errors.New(protocol.Clean(msg.Text))
 		return tea.Quit
+	case msg.Type == protocol.TypeError && msg.ID == "" && msg.Text == protocol.Cancelled:
+		m.asked = nil
 	case msg.Type == protocol.TypeError && m.asked != nil && msg.ID == "":
+		if m.away {
+			m.notice = "não abriu: " + msg.Text
+		}
 		m.asked, m.form.fail = nil, "não abriu: "+msg.Text
 	case msg.Type == protocol.TypeError && msg.ID == m.sel && !m.ended():
 		m.notice = msg.Text

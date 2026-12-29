@@ -71,6 +71,27 @@ func owned(path string, info fs.FileInfo) error {
 	return nil
 }
 
+// OpenOwned opens a regular file of the user for reading. A link in its place
+// is refused, and a pipe does not hold the call.
+func OpenOwned(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", path)
+	}
+	if err == nil {
+		err = owned(path, info)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 // Owned reports whether every path that exists is of the user.
 func Owned(paths ...string) bool {
 	for _, path := range paths {

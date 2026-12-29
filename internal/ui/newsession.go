@@ -53,7 +53,7 @@ func (m *model) openNew() {
 			dirs = append(dirs, dir)
 		}
 	}
-	m.screen, m.form, m.asked = screenNew, form{dirs: dirs}, nil
+	m.screen, m.form = screenNew, form{dirs: dirs}
 }
 
 // fields are those the chosen kind has, in order.
@@ -108,7 +108,7 @@ func (m *model) formKey(k tea.Key) {
 	}
 	switch k.Code {
 	case tea.KeyEscape:
-		m.leave()
+		m.cancelOpen()
 	case tea.KeyUp:
 		f.field = fields[(at+len(fields)-1)%len(fields)]
 	case tea.KeyDown, tea.KeyTab:
@@ -181,6 +181,15 @@ func (m *model) create() {
 		m.asked = &protocol.Msg{Type: protocol.TypeOpen, Argv: argv, Dir: dir, Env: m.env, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg}
 		m.send(*m.asked)
 	}
+}
+
+// cancelOpen leaves the form and drops what it asked for. The process answers:
+// with the session, if it is already there, or that it was cancelled.
+func (m *model) cancelOpen() {
+	if m.asked != nil {
+		m.send(protocol.Msg{Type: protocol.TypeCancel})
+	}
+	m.leave()
 }
 
 // short writes the home folder as ~.
@@ -292,11 +301,13 @@ func (m *model) drawNew(g *grid, x, w, h int) {
 		y++
 	}
 	y++
-	if f.fail != "" {
+	if m.asked != nil {
+		g.text(x+1, min(y, h-3), "⠿ abrindo…", bold(colBlue), w-2)
+	} else if f.fail != "" {
 		g.text(x+1, min(y, h-3), "✗ "+f.fail, bold(colRed), w-2)
 	}
 	y = min(y+1, h-2)
 	at := g.button(x+1, y, "Enter  abrir", uv.Style{Fg: colBase, Bg: colBlue, Attrs: uv.AttrBold}, m.create) + 2
-	at = g.button(at, y, "Esc  cancelar", uv.Style{Fg: colText, Bg: colSel, Attrs: uv.AttrBold}, m.leave) + 2
+	at = g.button(at, y, "Esc  cancelar", uv.Style{Fg: colText, Bg: colSel, Attrs: uv.AttrBold}, m.cancelOpen) + 2
 	g.text(at, y, "↑↓ campo · ←→ escolha", fg(colDim), x+w-at)
 }

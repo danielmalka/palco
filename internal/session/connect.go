@@ -141,7 +141,12 @@ func closeAll(conn *protocol.Conn, sessions []protocol.SessionInfo) (int, error)
 	if err := conn.SetDeadline(time.Now().Add(endWait)); err != nil {
 		return 0, err
 	}
-	asked, ended := map[string]bool{}, 0
+	// What is still opening would come after, with no window. The confirmation
+	// lists what got there first.
+	if err := conn.Send(protocol.Msg{Type: protocol.TypeCancel}); err != nil {
+		return 0, err
+	}
+	asked, ended, confirmed := map[string]bool{}, 0, false
 	for {
 		for _, s := range sessions {
 			if !asked[s.ID] {
@@ -151,7 +156,7 @@ func closeAll(conn *protocol.Conn, sessions []protocol.SessionInfo) (int, error)
 				}
 			}
 		}
-		if ended == len(asked) {
+		if confirmed && ended == len(asked) {
 			return ended, nil
 		}
 		m, err := conn.Recv()
@@ -160,6 +165,9 @@ func closeAll(conn *protocol.Conn, sessions []protocol.SessionInfo) (int, error)
 		}
 		sessions = m.Sessions
 		switch {
+		// A process of a version before this one answers with an error.
+		case m.Type == protocol.TypeCancel, m.Type == protocol.TypeError && m.ID == "":
+			confirmed = true
 		case m.Type == protocol.TypeExited && asked[m.ID]:
 			ended++
 		case m.Type == protocol.TypeReplaced:

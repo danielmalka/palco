@@ -202,7 +202,7 @@ func TestFailedOpenKeepsNothing(t *testing.T) {
 	for _, argv := range [][]string{{"/no/such/program"}, {"/bin/sleep", "100"}} {
 		m := request(home, "")
 		m.Argv = argv
-		if err := srv.open(nil, m); err == nil {
+		if err := srv.open(nil, m, nil); err == nil {
 			t.Errorf("%q opened", argv)
 		}
 		if len(srv.early) != 0 || srv.starting != 0 {

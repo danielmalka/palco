@@ -51,7 +51,13 @@ func (srv *server) handle(c *client, m protocol.Msg) {
 	var err error
 	switch m.Type {
 	case protocol.TypeOpen:
-		err = srv.open(c, m)
+		if needsAlias(m) {
+			srv.openAlias(c, m)
+		} else {
+			err = srv.open(c, m, srv.pending())
+		}
+	case protocol.TypeCancel:
+		srv.cancelOpens(c)
 	case protocol.TypeShow, protocol.TypeKey, protocol.TypePaste, protocol.TypeMouse,
 		protocol.TypeFocus, protocol.TypeScroll, protocol.TypeClose,
 		protocol.TypeBackground, protocol.TypePeek:
@@ -93,12 +99,14 @@ func (srv *server) hello(c *client) {
 func (srv *server) list() protocol.Msg {
 	m := protocol.Msg{Type: protocol.TypeSessions, Protocol: protocol.Version, Activity: slices.Clone(srv.activity)}
 	for _, s := range srv.sessions {
-		m.Sessions = append(m.Sessions, protocol.SessionInfo{
+		info := protocol.SessionInfo{
 			ID: s.id, Program: s.program, Dir: s.dir, Path: s.path, Started: s.started, Background: s.background,
 			State: s.report.State, Busy: s.report.Busy, Topic: cmp.Or(s.told.topic, s.report.topic),
 			Model: s.told.model, Used: s.told.used, Window: s.told.window, Percent: s.told.percent,
 			Note: s.report.Note,
-		})
+		}
+		info.Done, info.Total, info.Tasks = s.progress()
+		m.Sessions = append(m.Sessions, info)
 	}
 	return m
 }
@@ -118,7 +126,17 @@ func (srv *server) reported(s *session, r report) {
 	if srv.sessions[s.id] == s {
 		srv.record(s, happened(s.report.State, r.State))
 	}
+	before := s.report
 	s.report = r
+	if r.thread != "" {
+		srv.follow(s, r.thread)
+	}
+	// The file has something new when Codex comes to rest or waits, when the
+	// count of tasks changes, and when the conversation is another.
+	rests := r.State == "done" || r.State == "idle" || r.State == "blocked"
+	if rests && r.State != before.State || r.thread != before.thread || r.done != before.done || r.total != before.total {
+		srv.refresh(s)
+	}
 	if srv.screen != nil && srv.sessions[s.id] == s {
 		srv.screen.relist()
 	}
@@ -172,7 +190,8 @@ func (srv *server) release() {
 	srv.opening.Done()
 }
 
-func (srv *server) open(c *client, m protocol.Msg) error {
+// open starts the program of m, unless cancel is closed first.
+func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error {
 	if err := checkSize(m.Cols, m.Rows); err != nil {
 		return err
 	}
@@ -192,12 +211,18 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 	// Deferred first, so that it runs after mu is unlocked below. Until then the
 	// new session also counts as starting, which only errs on the refusing side.
 	defer srv.release()
+	if m.Argv, err = resolve(m, cancel); err != nil {
+		return err
+	}
 	id := rand.Text()
 	// Before the program starts, which may report at once. It runs after mu is
 	// unlocked below.
 	srv.expect(id)
 	defer srv.forget(id)
-	argv, env, warnings := launch(id, m)
+	argv, env, opts, warnings := launch(id, m)
+	if dropped(cancel) { // the program does not even start
+		return errCancelled
+	}
 	proc, err := platform.Start(argv, m.Dir, env, m.Cols, m.Rows)
 	if err != nil {
 		return err
@@ -211,12 +236,23 @@ func (srv *server) open(c *client, m protocol.Msg) error {
 	}
 	s := newSession(srv, m, emu, proc)
 	s.id = id // the one its program was given
+	s.options = opts
 	// Nothing reads Emulator yet: setting colors sends nothing before the
 	// program has asked for reports.
 	s.with(func(e terminal.Emulator) { s.setColors(e, fg, bg) })
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
+	// Asked under mu: after a cancel, nothing more is listed.
+	if dropped(cancel) {
+		proc.Kill()
+		go func() {
+			proc.Wait()
+			_ = proc.Close()
+			s.closeEmulator()
+		}()
+		return errCancelled
+	}
 	// The screen orders by it, so no two are the same.
 	srv.started = max(time.Now().UnixMilli(), srv.started+1)
 	s.started = srv.started

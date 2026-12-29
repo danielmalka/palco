@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/provider"
 )
 
@@ -68,7 +69,7 @@ func (m *model) pickFollow() {
 
 func (m *model) openOverview() {
 	m.releaseHeld()
-	m.screen, m.asked, m.want, m.row = screenOverview, nil, "", mark{}
+	m.screen, m.want, m.row = screenOverview, "", mark{}
 	m.pickFollow()
 }
 
@@ -131,6 +132,41 @@ func (m *model) overviewLines(g *grid, x, w int) []line {
 	for i := range sessions {
 		c := &sessions[i]
 		lines = append(lines, line{mark{id: c.ID}, func(y int) { m.drawSession(g, c, x, y, w) }})
+		lines = append(lines, taskLines(g, c.Done, c.Tasks, x, w)...)
+	}
+	return lines
+}
+
+// taskLines are the two lines of what a session did and has left, as the
+// prototype lays them out, and a blank one after them. None without tasks.
+// count is how many were done, which may be more than the names sent.
+func taskLines(g *grid, count int, tasks []protocol.Task, x, w int) []line {
+	var done, left []string
+	for _, t := range tasks {
+		if t.Done {
+			done = append(done, t.Title)
+		} else {
+			left = append(left, t.Title)
+		}
+	}
+	// What was done does not fit: the last one, and how many came before.
+	if len(done) > 2 {
+		done[0] = fmt.Sprintf("(+%d antes) %s", max(count, len(done))-1, done[len(done)-1])
+	}
+	var lines []line
+	for i := range min(2, max(len(done), len(left))) {
+		lines = append(lines, line{draw: func(y int) {
+			half := w / 2
+			if i < len(done) {
+				g.text(x+3, y, "✓ "+done[i], fg(colGreen), half-4)
+			}
+			if i < len(left) {
+				g.text(x+half, y, "○ "+left[i], fg(colText), w-half-1)
+			}
+		}})
+	}
+	if len(lines) > 0 {
+		lines = append(lines, line{})
 	}
 	return lines
 }
@@ -202,8 +238,13 @@ func (m *model) drawOverview(g *grid, x, w, h int) {
 	}
 	lines := m.overviewLines(g, x, w)
 	at := slices.IndexFunc(lines, func(l line) bool { return l.mark == m.row })
-	// The chosen line stays above the last one, which may tell what is below.
-	first := max(0, min(at-room+2, len(lines)-room))
+	// The chosen line stays above the last one, which may tell what is below,
+	// and takes with it what follows and cannot be chosen, such as its tasks.
+	last := at
+	for at >= 0 && last+1 < len(lines) && lines[last+1].mark == (mark{}) {
+		last++
+	}
+	first := max(0, min(last-room+2, at-1, len(lines)-room))
 	for i := first; i < min(len(lines), first+room); i++ {
 		y := top + i - first
 		switch {

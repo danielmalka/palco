@@ -17,6 +17,12 @@ No WSL, rode os mesmos comandos dentro da distribuição Linux. Para chamar só 
 
 Os arquivos de controle ficam em `~/.palco`.
 
+## Apelidos do shell
+
+Em "outro comando", ou em `palco -- nome`, o nome pode ser um apelido (`alias`) do seu shell, com argumentos a mais depois. Se não houver programa com esse nome no `PATH`, o Palco pergunta ao `$SHELL` (só zsh ou bash, lendo o `~/.zshrc` ou o `~/.bashrc`) o que o apelido diz e abre o programa direto, sem shell no meio. Um apelido que leva a `claude` ou `codex` ganha o card dessa CLI. Uma função do shell com o mesmo nome de um programa não é usada: o Palco abre o programa do `PATH`. O texto do apelido não é gravado.
+
+O Palco não roda apelido com `;`, `|`, `&&`, `$`, redirecionamento, curinga ou variável antes do programa, nem função do shell: para esses, abra uma sessão de shell. O shell tem 10 segundos para responder; se o arquivo de início demora mais, o apelido não abre. `Esc` em "abrindo…" e `palco --encerrar-tudo` cancelam a abertura.
+
 ## Limite
 
 O Palco guarda até 100 sessões abertas, contando as de segundo plano.
@@ -46,11 +52,13 @@ Nas telas do próprio Palco, setas, Enter e Esc funcionam sem o prefixo. O mouse
 
 Ao fechar uma sessão viva, o Palco pergunta: deixar em 2º plano, encerrar ou cancelar. Abaixo de 112 colunas a barra vira ícones.
 
-## Modelo e contexto
+## Modelo, contexto e tarefas
 
 Ao abrir o Claude Code, o Palco passa uma statusline só para aquela sessão, para mostrar no card o modelo e quanto do contexto foi usado. A sua statusline continua sendo chamada e nenhum arquivo do Claude Code é alterado. Para desligar, ponha `dados_extras = false` em `~/.palco/config.toml`. O que é passado está em [docs/configuracao.md](docs/configuracao.md).
 
-No Codex e no OpenCode o card ainda mostra "sem dado".
+No Codex, o Palco passa por `-c`, só naquela sessão, o título do terminal (o seu `notify` não é tocado) e lê o modelo e o contexto do arquivo da conversa, a partir da primeira resposta. No OpenCode o card ainda mostra "sem dado".
+
+As duas CLIs abrem com a ferramenta de tarefas ligada: o card mostra `3/7` e a aba Geral, o que foi feito (✓) e o que falta (○). Para desligar, ponha `tarefas = false` no mesmo arquivo. Nenhum arquivo do Codex é alterado.
 
 ## Aba Geral
 
@@ -77,7 +85,7 @@ O card mostra o que a própria CLI informa pelo terminal (OSC 7501). O Palco nã
 
 No Claude Code, depois que você aprova, o card só volta a `trabalhando` quando a ferramenta termina.
 
-O tema, em até duas linhas, vem do título que o programa define; no Claude Code, o nome da sessão, quando houver, vale no lugar dele. No Codex ele ainda aparece como "sem dado".
+O tema, em até duas linhas, vem do título que o programa define; no Claude Code, o nome da sessão, quando houver, vale no lugar dele. No Codex é o título da conversa.
 
 Só uma sessão do Claude Code `ocioso` ou `terminou`, sem tarefa em segundo plano, fecha sem pedir confirmação. Todas as outras sessões vivas pedem.
 

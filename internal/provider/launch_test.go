@@ -56,7 +56,6 @@ func TestLaunch(t *testing.T) {
 		{Claude, []string{"claude", "--safe-mode"}, env, on},
 		{Claude, []string{"claude", "--restricted"}, env, on},
 		{Claude, []string{"claude"}, []string{"CLAUDE_CODE_SAFE_MODE=1"}, on},
-		{Codex, []string{"codex"}, env, on},
 		{OpenCode, []string{"opencode"}, env, on},
 		{Shell, []string{"bash"}, env, on},
 		{Other, []string{"vim"}, env, on},

@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,6 +41,13 @@ func (srv *server) takeReport(m protocol.Msg) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	s := srv.sessions[m.ID]
+	// A change of tasks carries nothing else.
+	if m.Change != nil {
+		if s != nil && s.options.claudeTasks && s.takeTask(m.Thread, *m.Change) && srv.screen != nil {
+			srv.screen.relist()
+		}
+		return
+	}
 	if s == nil {
 		// Its program may report before the session is listed.
 		if _, opening := srv.early[m.ID]; opening {
@@ -95,24 +103,42 @@ func Report(m protocol.Msg) error {
 	return conn.Send(m)
 }
 
+// options is what Palco added to a session, and so what it reads from it.
+type options struct {
+	titled      bool // the title of Codex is the one Palco asked for
+	tasks       bool // the task tool was turned on
+	claudeTasks bool
+	codexHome   string // of a session of Codex that Palco added options to
+}
+
 // launch is what the program of a session is started with, and what to tell the
 // owner about it.
-func launch(id string, m protocol.Msg) (argv, env, warnings []string) {
+func launch(id string, m protocol.Msg) (argv, env []string, o options, warnings []string) {
 	kind := provider.Of(m.Argv[0])
-	if kind != provider.Claude {
-		return m.Argv, m.Env, nil
+	if kind != provider.Claude && kind != provider.Codex {
+		return m.Argv, m.Env, o, nil
 	}
 	dir, err := stateDir()
 	if err != nil {
-		return m.Argv, m.Env, nil
+		return m.Argv, m.Env, o, nil
 	}
 	cfg, warnings := config.Load(filepath.Join(dir, "config.toml"))
 	self, err := os.Executable()
 	if err != nil {
-		return m.Argv, m.Env, warnings
+		return m.Argv, m.Env, o, warnings
 	}
 	argv, env = provider.Launch(kind, m.Argv, m.Env, provider.LaunchOptions{
-		Self: self, SessionID: id, Dir: m.Dir, Extras: cfg.Extras, Owned: platform.Owned,
+		Self: self, SessionID: id, Dir: m.Dir, Extras: cfg.Extras, Tasks: cfg.Tasks, Owned: platform.Owned,
 	})
-	return argv, env, warnings
+	if !cfg.Extras {
+		return argv, env, o, warnings
+	}
+	o.tasks = cfg.Tasks
+	if kind == provider.Codex {
+		o.titled = provider.Titled(m.Argv, argv)
+		o.codexHome = provider.CodexHome(provider.Getenv(m.Env))
+	} else {
+		o.claudeTasks = cfg.Tasks && !slices.Equal(argv, m.Argv)
+	}
+	return argv, env, o, warnings
 }

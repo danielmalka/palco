@@ -19,19 +19,14 @@ type LaunchOptions struct {
 	SessionID string
 	Dir       string // where the session starts
 	Extras    bool   // whether the owner lets Palco add options
+	Tasks     bool   // whether to turn the task tool on, with Extras
 	// Owned reports whether paths are of the user, a system call.
 	Owned func(paths ...string) bool
 }
 
-// Launch is the command line and the environment a session of a kind starts
-// with. Only Claude Code gets something added, for this session alone: a
-// statusline that is palco's, which calls the owner's one. A command line that
-// already says what settings to use is left as it is.
-func Launch(k Kind, argv, env []string, o LaunchOptions) ([]string, []string) {
-	if k != Claude || !o.Extras || o.Self == "" || o.Owned == nil || len(argv) == 0 {
-		return argv, env
-	}
-	getenv := func(name string) string {
+// Getenv reads an environment as a program sees it: the last value wins.
+func Getenv(env []string) func(string) string {
+	return func(name string) string {
 		for _, e := range slices.Backward(env) {
 			if value, ok := strings.CutPrefix(e, name+"="); ok {
 				return value
@@ -39,6 +34,23 @@ func Launch(k Kind, argv, env []string, o LaunchOptions) ([]string, []string) {
 		}
 		return ""
 	}
+}
+
+// Launch is the command line and the environment a session of a kind starts
+// with. Claude Code and Codex get something added, for this session alone. A
+// command line of Claude Code that already says what settings to use is left as
+// it is; in Codex, each option of the owner wins over Palco's.
+func Launch(k Kind, argv, env []string, o LaunchOptions) ([]string, []string) {
+	if !o.Extras || len(argv) == 0 {
+		return argv, env
+	}
+	switch {
+	case k == Codex:
+		return launchCodex(argv, o), env
+	case k != Claude || o.Self == "" || o.Owned == nil:
+		return argv, env
+	}
+	getenv := Getenv(env)
 	// The customizations of the owner are off: nothing of his is to be run.
 	if getenv("CLAUDE_CODE_SAFE_MODE") != "" || getenv("CLAUDE_CODE_SIMPLE") != "" {
 		return argv, env
@@ -56,7 +68,8 @@ func Launch(k Kind, argv, env []string, o LaunchOptions) ([]string, []string) {
 			sources = Sources(value)
 		}
 	}
-	command := "'" + strings.ReplaceAll(o.Self, "'", `'\''`) + "' statusline"
+	self := "'" + strings.ReplaceAll(o.Self, "'", `'\''`) + "'"
+	command := self + " statusline"
 	if sources != nil {
 		command += " --sources=" + strings.Join(sources, ",")
 	}
@@ -73,15 +86,33 @@ func Launch(k Kind, argv, env []string, o LaunchOptions) ([]string, []string) {
 	if hide, ok := owner["hideVimModeIndicator"].(bool); ok {
 		line["hideVimModeIndicator"] = hide
 	}
-	settings, err := json.Marshal(map[string]any{"statusLine": line})
+	added := map[string]any{"statusLine": line}
+	if o.Tasks {
+		// Claude Code adds these to the hooks of the owner, which keep running.
+		// SessionStart tells a conversation after /clear, which keeps the tasks,
+		// from one that does not. The hook prints nothing: it adds no context.
+		run := []any{map[string]any{"type": "command", "command": self + " hook", "timeout": 5}}
+		added["hooks"] = map[string]any{
+			"PostToolUse":  []any{map[string]any{"matcher": "TaskCreate|TaskUpdate", "hooks": run}},
+			"SessionStart": []any{map[string]any{"hooks": run}},
+		}
+	}
+	settings, err := json.Marshal(added)
 	if err != nil {
 		return argv, env
 	}
 	// Right after the program, where no "--" or list of values takes it.
 	argv = append([]string{argv[0], "--settings", string(settings)}, argv[1:]...)
 	env = slices.DeleteFunc(slices.Clone(env), func(e string) bool { return strings.HasPrefix(e, SessionEnv+"=") })
-	return argv, append(env, SessionEnv+"="+o.SessionID)
+	env = append(env, SessionEnv+"="+o.SessionID)
+	// What the owner set for it stays.
+	if o.Tasks && getenv(todoEnv) == "" {
+		env = append(env, todoEnv+"=1")
+	}
+	return argv, env
 }
+
+const todoEnv = "CLAUDE_CODE_ENABLE_TODO_TOOLS"
 
 // Sources reads a list of setting sources of Claude Code. The result is never
 // nil: a list with none known allows none.

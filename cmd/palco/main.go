@@ -28,6 +28,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "statusline" {
 		os.Exit(statusline(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
+	// hook is internal too: Claude Code runs it.
+	if len(os.Args) > 1 && os.Args[1] == "hook" {
+		os.Exit(hook(os.Stdin))
+	}
 	// daemon is internal: the screen starts it.
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {

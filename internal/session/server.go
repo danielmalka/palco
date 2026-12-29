@@ -27,17 +27,18 @@ const startGrace = 5 * time.Second
 type server struct {
 	listener *net.UnixListener
 
-	mu       sync.Mutex
-	sessions map[string]*session
-	early    map[string]told // reports of the sessions being opened
-	ended    map[string]bool // input still on its way to these is ignored
-	clients  map[*client]bool
-	screen   *client // the connection that said hello last
-	used     bool    // a connection arrived, or startGrace passed
-	closing  bool
-	starting int              // opens in flight
-	started  int64            // of the last session opened
-	activity []protocol.Event // the last ones, in memory only
+	mu        sync.Mutex
+	cancelled chan struct{} // of the opens that wait, nil when none took it
+	sessions  map[string]*session
+	early     map[string]told // reports of the sessions being opened
+	ended     map[string]bool // input still on its way to these is ignored
+	clients   map[*client]bool
+	screen    *client // the connection that said hello last
+	used      bool    // a connection arrived, or startGrace passed
+	closing   bool
+	starting  int              // opens in flight
+	started   int64            // of the last session opened
+	activity  []protocol.Event // the last ones, in memory only
 
 	opening, running, writers sync.WaitGroup
 }
@@ -123,7 +124,7 @@ func (srv *server) leave() {
 }
 
 func (srv *server) leaveIfIdle() {
-	if srv.used && len(srv.clients) == 0 && len(srv.sessions) == 0 {
+	if srv.used && len(srv.clients) == 0 && len(srv.sessions) == 0 && srv.starting == 0 {
 		srv.leave()
 	}
 }

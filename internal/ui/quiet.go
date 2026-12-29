@@ -129,5 +129,5 @@ func (m *model) unasked(do func() tea.Cmd) tea.Cmd {
 
 // leave goes back from a screen of Palco to the session.
 func (m *model) leave() {
-	m.screen, m.asked, m.closed = screenSession, nil, true
+	m.screen, m.closed = screenSession, true
 }

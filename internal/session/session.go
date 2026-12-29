@@ -73,6 +73,9 @@ func (s *session) peek() (text string, ok bool) {
 type report struct {
 	terminal.Status
 	topic string
+	// Of the title of Codex: the conversation and the count of its tasks.
+	thread      string
+	done, total int
 }
 
 // session is a program and the emulator that holds its screen.
@@ -86,6 +89,8 @@ type session struct {
 	background bool
 	report     report      // guarded by server.mu
 	told       told        // guarded by server.mu
+	tasks      tasks       // guarded by server.mu
+	options    options     // set before the session is listed
 	peeking    atomic.Bool // a peek is on its way
 	srv        *server
 	proc       *platform.Process
@@ -247,8 +252,23 @@ func (s *session) read() {
 			s.with(func(e terminal.Emulator) {
 				_, _ = e.Write(buf[:n])
 				// Cut before it is worked on: a title may be megabytes.
-				title := plain(provider.Topic(kind, clip(e.Title(), maxText)))
-				next = report{e.Status(), clip(title, maxTopic)}
+				next = report{Status: e.Status()}
+				title := clip(e.Title(), maxText)
+				if kind == provider.Codex {
+					// Only the title Palco asked for is read.
+					if s.options.titled {
+						t := provider.CodexTitle(title)
+						title, next.thread = t.Topic, t.Thread
+						if s.options.tasks {
+							next.done, next.total = t.Done, t.Total
+						}
+					} else {
+						title = ""
+					}
+				} else {
+					title = provider.Topic(kind, title)
+				}
+				next.topic = clip(plain(title), maxTopic)
 				next.Note = clip(strings.TrimSpace(plain(next.Note)), maxNote)
 			})
 			s.srv.changed(s)
