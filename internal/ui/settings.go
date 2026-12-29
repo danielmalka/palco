@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -12,11 +13,10 @@ import (
 	"github.com/danielmalka/palco/internal/config"
 )
 
-// The settings, as docs/prototipo/app.js lays out "config". The notice of a
-// session that needs the owner comes later.
+// The settings, as docs/prototipo/app.js lays out "config".
 
-// prefs is the settings screen. Its rows are the prefix, the actions and the
-// two switches.
+// prefs is the settings screen. Its rows are the prefix, the actions, the two
+// switches, the ways of being warned and the warning of the end.
 type prefs struct {
 	row       int
 	recording string   // the action, or "prefixo", that takes the next key
@@ -26,7 +26,7 @@ type prefs struct {
 
 // optionRows are the rows that change something; the notes that do not fit
 // under them come after, to be scrolled to.
-var optionRows = 1 + len(config.Actions) + 2
+var optionRows = 1 + len(config.Actions) + 2 + len(config.Notices) + 1
 
 const maxNotes = 4 // lines that stay in view under the rows
 
@@ -53,7 +53,11 @@ func (m *model) settingsStep(d int) {
 func (m *model) chooseOption() {
 	m.opts.fail, m.opts.recording = "", ""
 	switch row := m.opts.row - 1 - len(config.Actions); {
-	case row >= 2: // a note
+	case row > 2+len(config.Notices): // a note
+	case row == 2+len(config.Notices):
+		m.change(func(c *config.Config) { c.NoticeDone = !c.NoticeDone })
+	case row >= 2:
+		m.change(func(c *config.Config) { c.Notice = config.Notices[row-2].ID })
 	case row == 0:
 		m.change(func(c *config.Config) { c.Extras = !c.Extras })
 	case row == 1:
@@ -177,6 +181,16 @@ func (m *model) optionLines(g *grid, x, w int) (lines []line, at int) {
 	onOff := map[bool]string{true: "ligado", false: "desligado"}
 	add("dados extras (modelo, contexto)", onOff[m.set.Extras])
 	add("tarefas das CLIs", onOff[m.set.Tasks])
+	blank()
+	title("Quando uma sessão precisar de você")
+	for _, n := range config.Notices {
+		mark := "( ) "
+		if m.set.Notice == n.ID {
+			mark = "(•) "
+		}
+		add(mark+n.Label, "")
+	}
+	add("avisar também quando terminar", onOff[m.set.NoticeDone])
 	return lines, at
 }
 
@@ -239,7 +253,8 @@ func (m *model) drawSettings(g *grid, x, w, h int) {
 	}
 	y += max(1, len(notes)) + 1
 
-	file := []string{`prefixo = "` + m.set.Prefix + `"`, "", "[atalhos]"}
+	file := []string{`prefixo = "` + m.set.Prefix + `"`, `notificacao = "` + m.set.Notice + `"`,
+		"avisar_ao_terminar = " + strconv.FormatBool(m.set.NoticeDone), "", "[atalhos]"}
 	for _, a := range config.Actions {
 		file = append(file, a.ID+` = "`+m.set.Keys[a.ID]+`"`)
 	}

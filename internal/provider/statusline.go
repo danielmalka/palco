@@ -16,6 +16,7 @@ const maxSettings = 2 << 20
 // Status is what Palco takes from what Claude Code gives a statusline.
 type Status struct {
 	Model, Topic string
+	Session      string // the identifier of the conversation
 	ProjectDir   string // where Claude Code was started
 	// Used and Window are tokens of the context; Window is 0 when not told.
 	Used, Window int
@@ -26,6 +27,7 @@ type Status struct {
 func ParseStatus(input []byte) (s Status, ok bool) {
 	var in struct {
 		Name      string `json:"session_name"`
+		Session   string `json:"session_id"`
 		Cwd       string `json:"cwd"`
 		Workspace struct {
 			ProjectDir string `json:"project_dir"`
@@ -45,7 +47,7 @@ func ParseStatus(input []byte) (s Status, ok bool) {
 	}
 	// A field of another type is left out, and the others are still read.
 	_ = json.Unmarshal(input, &in)
-	s = Status{Model: in.Model.Display, Topic: in.Name, ProjectDir: in.Workspace.ProjectDir}
+	s = Status{Model: in.Model.Display, Topic: in.Name, Session: in.Session, ProjectDir: in.Workspace.ProjectDir}
 	if s.Model == "" {
 		s.Model = in.Model.ID
 	}

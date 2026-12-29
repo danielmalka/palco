@@ -85,7 +85,16 @@ type session struct {
 	program string // argv[0] and dir, as listed
 	dir     string
 	path    string // dir as asked, not cleaned
-	started int64
+	// What the history keeps to open it again: the whole folder and the program or
+	// alias typed. thread, the conversation, is guarded by server.mu, as threads,
+	// how many times it changed.
+	folder, typed string
+	real          string         // where folder led, empty when it is no link
+	from          *history.Entry // the one opened again, nil for a new session
+	opened        time.Time
+	thread        string
+	threads       int
+	started       int64
 	// background is guarded by server.mu.
 	background bool
 	report     report      // guarded by server.mu

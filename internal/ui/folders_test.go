@@ -37,7 +37,7 @@ func TestFoldersOffered(t *testing.T) {
 		if name == long[len(root)+1:] && !strings.Contains(all, "(•) …") {
 			t.Errorf("not cut at the start:\n%s", all)
 		}
-		m.form.kind, m.form.dir = 3, 0
+		m.form.kind, m.form.dir = 5, 0
 		press(m, tea.KeyEnter, 0)
 		if got := f.take(); len(got) != 1 || got[0].Dir != dir {
 			t.Errorf("%q: sent %+v", name, got)

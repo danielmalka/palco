@@ -98,8 +98,8 @@ func (m *model) historyKey(k tea.Key) {
 	}
 }
 
-// historyRoom is the rows of the list, between the search and the footer.
-func (m *model) historyRoom() int { return max(0, min(m.height, maxSide+areaTop+1)-6) }
+// historyRoom is the rows of the list, between the search and the two footer lines.
+func (m *model) historyRoom() int { return max(0, min(m.height, maxSide+areaTop+1)-7) }
 
 func (m *model) historyScroll(d int) {
 	last := len(m.historyLines(nil, 0, 0)) - m.historyRoom()
@@ -204,5 +204,6 @@ func (m *model) drawHistory(g *grid, x, w, h int) {
 	default:
 		g.text(x+2, 4, "Nenhuma sessão no histórico ainda.", fg(colDim), w-2)
 	}
-	g.text(x+1, h-2, "Guardado em ~/.palco: só título, projeto, CLI, datas e resultado.", fg(colDim), w-2)
+	g.text(x+1, h-3, "Em ~/.palco se guarda título, projeto, CLI, datas, resultado, pasta,", fg(colDim), w-2)
+	g.text(x+1, h-2, "nome digitado e identificador da conversa; nada do que foi conversado.", fg(colDim), w-2)
 }

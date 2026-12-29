@@ -18,14 +18,17 @@ const (
 	Claude   Kind = "claude"
 	Codex    Kind = "codex"
 	OpenCode Kind = "opencode"
-	Shell    Kind = "shell"
-	Other    Kind = "other"
+	Pi       Kind = "pi"
+	// Antigravity is named after its program, as every kind with one is.
+	Antigravity Kind = "agy"
+	Shell       Kind = "shell"
+	Other       Kind = "other"
 )
 
 // Of is the kind of a program, by its base name.
 func Of(program string) Kind {
 	switch base := filepath.Base(program); base {
-	case "claude", "codex", "opencode":
+	case "claude", "codex", "opencode", "pi", "agy":
 		return Kind(base)
 	case "sh", "bash", "zsh", "fish":
 		return Shell
@@ -35,9 +38,11 @@ func Of(program string) Kind {
 
 // Topic is what the session is about, taken from the title the program set,
 // empty when the title does not tell. Codex tells it only in the title Palco
-// asks it for.
+// asks it for. What the titles of Pi and Antigravity tell is not known.
 func Topic(k Kind, title string) string {
 	switch k {
+	case Pi, Antigravity:
+		return ""
 	case Codex:
 		return CodexTitle(title).Topic
 	case Claude:
@@ -63,6 +68,10 @@ func Symbol(k Kind) string {
 		return "◈"
 	case OpenCode:
 		return "▣"
+	case Pi:
+		return "π"
+	case Antigravity:
+		return "✦"
 	case Shell:
 		return "$"
 	}
@@ -78,6 +87,10 @@ func Name(k Kind) string {
 		return "Codex"
 	case OpenCode:
 		return "OpenCode"
+	case Pi:
+		return "Pi"
+	case Antigravity:
+		return "Antigravity"
 	case Shell:
 		return "shell"
 	}
@@ -89,7 +102,7 @@ func Name(k Kind) string {
 // by split with home for "~", is what Other runs.
 func Argv(k Kind, model, command, shell, home string) ([]string, error) {
 	switch k {
-	case Claude, Codex, OpenCode:
+	case Claude, Codex, OpenCode, Pi, Antigravity:
 		if model == "" {
 			return []string{string(k)}, nil
 		}

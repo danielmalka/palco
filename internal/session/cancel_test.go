@@ -82,7 +82,7 @@ func TestCancelledOpenStartsNothing(t *testing.T) {
 	srv := &server{}
 	m := request(home, "")
 	m.Argv = []string{path}
-	if err := srv.open(nil, m, cancel); !errors.Is(err, errCancelled) {
+	if err := srv.open(nil, m, cancel, nil); !errors.Is(err, errCancelled) {
 		t.Errorf("open: %v", err)
 	}
 }

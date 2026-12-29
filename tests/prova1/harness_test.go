@@ -87,6 +87,13 @@ func newProof(t *testing.T, item, lib string) *proof {
 		t.Fatal(err)
 	}
 	p := &proof{T: t, item: item, lib: lib, home: home}
+	// The real binary runs here: no test warns the owner.
+	if err := os.Mkdir(filepath.Join(home, ".palco"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".palco", "config.toml"), []byte("notificacao = \"nada\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		if conn, sessions, err := p.dial(); err == nil {
 			for _, s := range sessions {

@@ -92,7 +92,12 @@ type model struct {
 	hidden []card // the sessions in the background
 
 	activity []protocol.Event // as the background process told, oldest first
-	row      mark             // the chosen row of the overview
+	past     pastList         // see past.go
+	// The window has no focus; a terminal that does not tell counts as having it.
+	// watched is what the process was last told is looked at.
+	blurred bool
+	watched string
+	row     mark // the chosen row of the overview
 
 	screen  screen
 	help    bool
@@ -201,6 +206,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Walked away from, the session asked for is not put in front later.
 	m.away = m.asked != nil && (m.away || m.screen != screenNew)
 	m.pickFollow()
+	m.tellWatched()
 	// The overview and the background show ages, which move by the minute.
 	if !m.ticking && (m.screen == screenOverview || m.screen == screenBack) {
 		m.ticking = true
@@ -261,8 +267,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.MouseWheelMsg:
 		m.mouse(terminal.MouseWheel, msg.Mouse())
 	case tea.FocusMsg:
+		m.blurred = false
 		m.input(protocol.Msg{Type: protocol.TypeFocus, Focused: true})
 	case tea.BlurMsg:
+		m.blurred = true
 		m.input(protocol.Msg{Type: protocol.TypeFocus})
 	case incoming:
 		return m.unasked(func() tea.Cmd { return m.receive(msg) })
@@ -326,6 +334,20 @@ func (m *model) show() {
 	m.send(protocol.Msg{Type: protocol.TypeShow, ID: m.sel, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg})
 }
 
+// tellWatched says which session the owner is looking at, when that changes.
+func (m *model) tellWatched() {
+	id := ""
+	if m.screen == screenSession && m.confirm == nil && !m.help && !m.blurred {
+		id = m.sel
+	}
+	// Not while a command is being opened: an error of an older process would
+	// then be taken for one of the open.
+	if m.attached && !m.down && m.open == nil && id != m.watched {
+		m.watched = id
+		m.send(protocol.Msg{Type: protocol.TypeWatch, ID: protocol.WatchID, Text: id})
+	}
+}
+
 // input sends an event to the live session.
 func (m *model) input(msg protocol.Msg) {
 	if m.sel == "" || !m.attached || m.ended() {
@@ -381,8 +403,14 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeError && msg.ID == "" && msg.Text == unknownType && m.hist.waiting:
 		m.hist.waiting, m.hist.fail = false, msgOld
 	case msg.Type == protocol.TypeSessions:
-		m.activity = msg.Activity
+		m.activity, m.past.entries = msg.Activity, msg.Past
 		m.list(msg.Sessions)
+	case msg.Type == protocol.TypeOpened && msg.Text != "" && msg.Text == m.past.sending:
+		m.reopened(msg.ID)
+	case msg.Type == protocol.TypeError && msg.ID != "" && msg.ID == m.past.sending && msg.Code == protocol.ConfirmFolder:
+		m.doubted(msg.Text)
+	case msg.Type == protocol.TypeError && msg.ID != "" && msg.ID == m.past.sending:
+		m.refused(msg.Text)
 	case msg.Type == protocol.TypeOpened && m.open != nil:
 		m.opened(msg.ID, m.open)
 		m.open = nil
@@ -430,65 +458,6 @@ func (m *model) receive(in incoming) tea.Cmd {
 		m.asked, m.form.fail = nil, "não abriu: "+msg.Text
 	case msg.Type == protocol.TypeError && msg.ID == m.sel && !m.ended():
 		m.notice = msg.Text
-	}
-	return recv(m.conn)
-}
-
-// lost handles a dropped connection. A session being opened has no id to look
-// for.
-func (m *model) lost() tea.Cmd {
-	_ = m.conn.Close()
-	m.down = true
-	m.want = "" // and what was typed for it goes too
-	if m.asked != nil {
-		m.asked, m.form.fail = nil, "a conexão caiu antes de a sessão abrir"
-	}
-	if m.open != nil {
-		m.err = errors.New("a conexão caiu antes de a sessão abrir")
-		return tea.Quit
-	}
-	return retryLater()
-}
-
-// resume takes a new connection. It never opens a session. With the shown one
-// gone and no card left to turn to, the screen ends.
-func (m *model) resume(r reconnected) tea.Cmd {
-	// Trying again would take the screen of the other version over and over.
-	if version := (*protocol.VersionError)(nil); errors.As(r.err, &version) {
-		m.err = version
-		return tea.Quit
-	}
-	if r.err != nil {
-		m.notice = r.err.Error()
-		return retryLater()
-	}
-	c, was := m.current(), m.sel
-	gone := c != nil && !c.exited && !listed(r.sessions, was)
-	if gone && len(r.sessions) == 0 &&
-		!slices.ContainsFunc(m.cards, func(c card) bool { return c.exited }) {
-		_ = r.conn.Close()
-		m.err = errors.New(msgGone)
-		return tea.Quit
-	}
-	m.conn, m.down, m.notice = r.conn, false, ""
-	if gone {
-		m.held = 0 // there is nobody to release to
-	}
-	m.list(r.sessions)
-	if m.sel == was && m.attached {
-		m.show() // list showed it otherwise
-	}
-	if gone {
-		m.notice = msgGone
-	}
-	if m.screen == screenBack && m.backID != "" { // the preview asked for may be lost
-		m.backID = ""
-		m.backFollow()
-	}
-	m.releaseHeld()
-	m.start()
-	if m.screen == screenHistory {
-		m.search()
 	}
 	return recv(m.conn)
 }

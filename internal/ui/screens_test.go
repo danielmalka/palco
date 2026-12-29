@@ -146,7 +146,7 @@ func TestNewSession(t *testing.T) {
 		t.Error("controls on screen")
 	}
 	// The shell of the owner, in the folder of a live session.
-	for m.form.kind != 3 {
+	for m.form.kind != 5 {
 		press(m, tea.KeyUp, 0)
 		for m.form.field != fieldCLI {
 			press(m, tea.KeyUp, 0)

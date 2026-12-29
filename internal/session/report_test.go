@@ -56,6 +56,8 @@ func TestReport(t *testing.T) {
 	waitSocket(t, home)
 	c := connect(t)
 	id := c.claude(home, `printf '\033]0;\342\234\263 From the title\033\\'`)
+	// The first line of the history comes a moment after the session is listed.
+	waitFor(t, "the history", exists(filepath.Join(home, ".palco", "history.jsonl")))
 	before := files(t, home)
 	c.state(id, func(s protocol.SessionInfo) bool {
 		return s.Topic == "From the title" && s.Window == 0 && s.Model == ""
@@ -202,7 +204,7 @@ func TestFailedOpenKeepsNothing(t *testing.T) {
 	for _, argv := range [][]string{{"/no/such/program"}, {"/bin/sleep", "100"}} {
 		m := request(home, "")
 		m.Argv = argv
-		if err := srv.open(nil, m, nil); err == nil {
+		if err := srv.open(nil, m, nil, nil); err == nil {
 			t.Errorf("%q opened", argv)
 		}
 		if len(srv.early) != 0 || srv.starting != 0 {

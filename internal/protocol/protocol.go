@@ -50,7 +50,26 @@ const (
 	// when the history could not be read and Code 2 when only the newest 500
 	// sessions are in History.
 	TypeHistory = "history"
+	// TypeResume opens again the session of ID, one of Past. The answer is the
+	// one of an open, with ID in Text of opened and in ID of an error.
+	TypeResume = "resume"
+	// TypeWatch tells which session the owner is looking at: the one of Text,
+	// empty when none is in front or the window has no focus. Its ID is always
+	// WatchID, of no session, so that the error an older process answers it with
+	// is taken for nothing.
+	TypeWatch = "watch"
 )
+
+// WatchID is the ID of a TypeWatch.
+const WatchID = "-"
+
+// ConfirmFolder is the Code of the error of a resume whose folder is in doubt:
+// Text has it whole, and the resume is sent again with Confirmed to open there.
+const ConfirmFolder = 1
+
+// Leaving is the Code of the cancel of --encerrar-tudo: the process then leaves
+// as soon as the sessions end, without waiting for any warning.
+const Leaving = 1
 
 // Cancelled is the text of the error of an open that was dropped.
 const Cancelled = "abertura cancelada"
@@ -186,14 +205,18 @@ type Msg struct {
 	Percent int    `json:"percent,omitempty"`
 	Topic   string `json:"topic,omitempty"`
 	// Thread identifies the conversation of the program.
-	Thread string      `json:"thread,omitempty"`
-	Change *TaskChange `json:"change,omitempty"`
+	Thread string `json:"thread,omitempty"`
+	// Confirmed, in resume, is that the owner saw the folder and wants it.
+	Confirmed bool        `json:"confirmed,omitempty"`
+	Change    *TaskChange `json:"change,omitempty"`
 
 	Sessions []SessionInfo   `json:"sessions,omitempty"`
 	Frame    *terminal.Frame `json:"frame,omitempty"`    // in exited, the last one
 	Code     int             `json:"code,omitempty"`     // exit code, 128+n for signal n
 	Activity []Event         `json:"activity,omitempty"` // in sessions, oldest first
 	History  []HistoryEntry  `json:"history,omitempty"`
+	// Past are the sessions open before a restart, in sessions, newest first.
+	Past []HistoryEntry `json:"past,omitempty"`
 }
 
 // HistoryEntry is a session of the history.
@@ -205,6 +228,10 @@ type HistoryEntry struct {
 	Started int64  `json:"started"` // Unix time in milliseconds
 	Ended   int64  `json:"ended,omitempty"`
 	Result  string `json:"result,omitempty"`
+	// Resumable, in Past, is that the conversation comes back.
+	Resumable bool `json:"resumable,omitempty"`
+	// Dir, in Past, is the folder it opens in.
+	Dir string `json:"dir,omitempty"`
 }
 
 // Event is one change of a session, as the background process saw it.

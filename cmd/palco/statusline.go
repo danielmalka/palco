@@ -28,7 +28,9 @@ func statusline(args []string, in io.Reader, out, errOut io.Writer) int {
 	status, ok := provider.ParseStatus(input)
 	if id := os.Getenv(provider.SessionEnv); ok && id != "" {
 		// Without the background process the card only lacks the data.
-		_ = session.Report(protocol.Msg{ID: id, Model: status.Model, Topic: status.Topic,
+		// The conversation goes also before its first answer: a change of it, as by
+		// /clear, is what drops the one kept.
+		_ = session.Report(protocol.Msg{ID: id, Model: status.Model, Topic: status.Topic, Thread: status.Session,
 			Used: status.Used, Window: status.Window, Percent: status.Percent})
 	}
 	var sources []string

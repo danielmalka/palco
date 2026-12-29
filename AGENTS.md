@@ -18,7 +18,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-27: frase do tema e resumo mostram só o que a CLI informa; nenhum modelo extra escreve por ela.
 - 2026-12-27: aviso por notificação do sistema por padrão; som e nenhum são opções de configuração.
 - 2026-12-27: depois de reiniciar o computador, o Palco lista as sessões e o dono escolhe quais retomar.
-- 2026-12-27: o histórico guarda título, datas e resultado, não o texto das conversas.
+- 2026-12-27: o histórico guarda título, datas e resultado, não o texto das conversas. Para retomar depois de reiniciar (2026-12-28), guarda também a pasta, o nome digitado e o identificador da conversa.
 - 2026-12-27: Linux e WSL primeiro; Windows e macOS no futuro.
 - 2026-12-27: protótipo visual aprovado em `docs/prototipo/`. É referência de tela, não base de código.
 - 2026-12-27: o prefixo padrão é `ctrl+]`, testado no teclado do dono.
@@ -44,6 +44,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-28: ao retomar depois de reiniciar, o Palco repete só o nome digitado (programa ou apelido) e a conversa. Argumentos digitados à mão não vão para o disco e se perdem.
 - 2026-12-28: o dono não testa cada etapa. O que depende dele se junta em um pedido por entrega; os testes automáticos cobrem o resto.
 - 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
+- 2026-12-29: o Vikunja pode citar issues do GitHub; issue, PR e commit não citam o Vikunja. O que fica para o futuro vira issue, com um cartão no Backlog apontando para ela.
 - Repositório privado no início.
 
 ## Dev Harness

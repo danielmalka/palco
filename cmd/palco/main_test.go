@@ -32,6 +32,8 @@ func TestMain(m *testing.M) {
 		panicking()
 	}
 	if os.Getenv("PALCO_TEST_MAIN") == "1" || len(os.Args) == 2 && os.Args[1] == "daemon" {
+		// No test warns the owner for real.
+		platform.PowerShell, platform.NotifySend, platform.SoundPlayers = "", "/bin/true", nil
 		main()
 		os.Exit(0)
 	}

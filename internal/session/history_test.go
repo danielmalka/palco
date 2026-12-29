@@ -87,7 +87,7 @@ func TestHistory(t *testing.T) {
 	}
 
 	data := readFile(t, filepath.Join(home, ".palco", "history.jsonl"))
-	for _, secret := range []string{"SECRET", "stty", "exit 3", home} {
+	for _, secret := range []string{"SECRET", "stty", "exit 3"} {
 		if strings.Contains(data, secret) {
 			t.Errorf("the file has %q:\n%s", secret, data)
 		}
@@ -98,7 +98,12 @@ func TestHistory(t *testing.T) {
 		}
 	}
 
-	// The process is ended without the owner asking: the session gets no end.
+	// The process is ended without the owner asking: the session gets no end. The
+	// ends of before are on disk by then: they wait, see hold.
+	waitFor(t, "the ends on disk", func() bool {
+		b := readFile(t, filepath.Join(home, ".palco", "history.jsonl"))
+		return strings.Contains(b, `"result":"ok"`) && strings.Contains(b, `"result":"falhou"`)
+	})
 	d.stop(t)
 	spawn(t)
 	waitSocket(t, home)
@@ -276,9 +281,10 @@ func TestTitleLines(t *testing.T) {
 		srv.keepTitle(s)
 	}
 	change("first")
+	s.asked.Store(true) // an end of its own would wait, see hold
 	srv.keepEnd(s, 0)
 	change("late")
-	if last := lines[len(lines)-1]; len(lines) != 2 || last.Title != "first" || last.Result != history.OK {
+	if last := lines[len(lines)-1]; len(lines) != 2 || last.Title != "first" || last.Result != history.Ended {
 		t.Errorf("after the end: %d lines, last %+v", len(lines), last)
 	}
 
@@ -286,6 +292,7 @@ func TestTitleLines(t *testing.T) {
 	for i := range 100 {
 		change(strconv.Itoa(i))
 	}
+	s.asked.Store(true)
 	if len(lines) != maxTitles {
 		t.Fatalf("%d title lines", len(lines))
 	}

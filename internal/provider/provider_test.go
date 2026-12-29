@@ -12,6 +12,9 @@ func TestKinds(t *testing.T) {
 		"claude":               {"claude", "✻", "Claude Code"},
 		"/usr/local/bin/codex": {"codex", "◈", "Codex"},
 		"opencode":             {"opencode", "▣", "OpenCode"},
+		"pi":                   {"pi", "π", "Pi"},
+		"/opt/bin/agy":         {"agy", "✦", "Antigravity"},
+		"antigravity":          {"other", "•", "outro"},
 		"sh":                   {"shell", "$", "shell"},
 		"/bin/bash":            {"shell", "$", "shell"},
 		"zsh":                  {"shell", "$", "shell"},
@@ -37,6 +40,10 @@ func TestArgv(t *testing.T) {
 		{Claude, "opus", "", "", []string{"claude", "--model", "opus"}},
 		{Codex, "m", "", "", []string{"codex", "--model", "m"}},
 		{OpenCode, "a/b", "", "", []string{"opencode", "--model", "a/b"}},
+		{Pi, "", "", "", []string{"pi"}},
+		{Pi, "a/b:high", "", "", []string{"pi", "--model", "a/b:high"}},
+		{Antigravity, "", "", "", []string{"agy"}},
+		{Antigravity, "m", "", "", []string{"agy", "--model", "m"}},
 		{Shell, "m", "x", "/bin/zsh", []string{"/bin/zsh"}},
 		{Other, "m", "  htop  -d 5 ", "/bin/zsh", []string{"htop", "-d", "5"}},
 		{Other, "", " ", "", nil},
@@ -71,6 +78,8 @@ func TestTopic(t *testing.T) {
 		{Codex, "codex | 01a2bc85-9200-7000-8000... | Example topic", ""},
 		{Codex, "codex", ""},
 		{Shell, "✳ ~/dir", "✳ ~/dir"},
+		{Pi, "π - project", ""},
+		{Antigravity, "a title", ""},
 	} {
 		if got := Topic(c.kind, c.title); got != c.want {
 			t.Errorf("%s %q: %q, want %q", c.kind, c.title, got, c.want)

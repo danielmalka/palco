@@ -146,6 +146,10 @@ func (srv *server) follow(s *session, thread string) {
 	}
 	s.tasks.other(thread)
 	s.told = told{}
+	// The one kept is of the conversation left; readCodex tells the new one.
+	if !strings.HasPrefix(s.thread, strings.TrimSuffix(thread, "...")) {
+		srv.setThread(s, "")
+	}
 	if srv.screen != nil {
 		srv.screen.relist()
 	}
@@ -176,7 +180,8 @@ func (srv *server) readCodex(s *session) {
 		s.tasks.again = false
 		srv.mu.Unlock()
 		// Looked for every time: another file of the same start may have come.
-		data, err := codexsession.Read(codexsession.Find(s.options.codexHome, thread))
+		file := codexsession.Find(s.options.codexHome, thread)
+		data, err := codexsession.Read(file)
 		srv.mu.Lock()
 		if thread == s.tasks.thread {
 			var t told
@@ -196,6 +201,10 @@ func (srv *server) readCodex(s *session) {
 				s.tasks.keep(nil)
 			}
 			s.told = t
+			// Kept once it has an answer: an empty one does not open again.
+			if err == nil && data.Window > 0 && s.options.tracked {
+				srv.setThread(s, codexsession.ID(file))
+			}
 			if srv.screen != nil && srv.sessions[s.id] == s {
 				srv.screen.relist()
 			}

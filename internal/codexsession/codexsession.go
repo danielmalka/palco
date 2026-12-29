@@ -133,6 +133,15 @@ func Find(home, ref string) string {
 	return found
 }
 
+// ID is the whole identifier of the conversation of a file that Find gave, empty
+// for another path.
+func ID(path string) string {
+	if m := rollout.FindStringSubmatch(filepath.Base(path)); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // list is the names in dir, and whether they are all of them.
 func list(dir string) ([]string, bool) {
 	f, err := os.Open(dir)

@@ -1,6 +1,6 @@
 # Palco
 
-O Palco é um terminal que guarda várias sessões de Claude Code, Codex, OpenCode, shell ou outro comando numa janela só. Cada sessão tem um card na barra lateral. As sessões continuam vivas quando a janela fecha.
+O Palco é um terminal que guarda várias sessões de Claude Code, Codex, OpenCode, Pi (`pi`), Antigravity (`agy`), shell ou outro comando numa janela só. Cada sessão tem um card na barra lateral. As sessões continuam vivas quando a janela fecha.
 
 ## Compilar e abrir (Linux e WSL)
 
@@ -16,6 +16,14 @@ make build
 No WSL, rode os mesmos comandos dentro da distribuição Linux. Para chamar só `palco`, copie `bin/palco` para uma pasta do seu `PATH`.
 
 Os arquivos de controle ficam em `~/.palco`.
+
+## Depois de reiniciar o computador
+
+"Segundo plano" (`ctrl+] r`) lista o que estava aberto, e você escolhe o que retomar; nada abre sozinho. Voltam a pasta, o programa ou apelido digitado e, no Claude Code e no Codex, a conversa que já tinha resposta. Não voltam: os argumentos digitados à mão, o que estava na tela, o trabalho em curso e a conversa de shell ou de outros programas. Detalhes em [docs/configuracao.md](docs/configuracao.md#retomar-depois-de-reiniciar).
+
+## Avisos
+
+O Palco manda uma notificação quando uma sessão precisa de você, ou termina sem você estar olhando, também com a janela fechada; som, nada ou só "precisa de você" se escolhem na aba Configurações ([detalhes](docs/configuracao.md#avisos-fora-da-janela)).
 
 ## Apelidos do shell
 
@@ -61,13 +69,23 @@ Ao fechar uma sessão viva, o Palco pergunta: deixar em 2º plano, encerrar ou c
 
 ## Histórico
 
-`ctrl+] h` abre as sessões que já rodaram, separadas por dia, com hora, CLI, projeto, título e resultado. `/` busca por título, projeto ou CLI; Esc limpa e, apertado de novo, volta à sessão. O Palco guarda só título, projeto, CLI, datas e resultado, em `~/.palco/history.jsonl`, e nunca apaga sozinho: para limpar, apague o arquivo. Detalhes em [docs/configuracao.md](docs/configuracao.md#histórico).
+`ctrl+] h` abre as sessões que já rodaram, separadas por dia, com hora, CLI, projeto, título e resultado. `/` busca por título, projeto ou CLI; Esc limpa e, apertado de novo, volta à sessão. O Palco guarda título, projeto, CLI, datas, resultado, a pasta inteira, o nome digitado para abrir (sem argumentos), o identificador da conversa e, quando a pasta foi aberta por um link, para onde ele levava; nunca o texto dela, em `~/.palco/history.jsonl`, e nunca apaga sozinho: para limpar, apague o arquivo. Detalhes em [docs/configuracao.md](docs/configuracao.md#histórico).
 
 ## Modelo, contexto e tarefas
 
 Ao abrir o Claude Code, o Palco passa uma statusline só para aquela sessão, para mostrar no card o modelo e quanto do contexto foi usado. A sua statusline continua sendo chamada e nenhum arquivo do Claude Code é alterado. Para desligar, ponha `dados_extras = false` em `~/.palco/config.toml`. O que é passado está em [docs/configuracao.md](docs/configuracao.md).
 
-No Codex, o Palco passa por `-c`, só naquela sessão, o título do terminal (o seu `notify` não é tocado) e lê o modelo e o contexto do arquivo da conversa, a partir da primeira resposta. No OpenCode o card ainda mostra "sem dado".
+No Codex, o Palco passa por `-c`, só naquela sessão, o título do terminal (o seu `notify` não é tocado) e lê o modelo e o contexto do arquivo da conversa, a partir da primeira resposta. No OpenCode, no Pi e no Antigravity o card ainda mostra "sem dado".
+
+| CLI | Estado | Modelo e contexto | Tema | Tarefas |
+|---|---|---|---|---|
+| Claude Code | o que a CLI emitir (OSC 7501) | sim | sim | sim |
+| Codex | o que a CLI emitir | sim, da primeira resposta em diante | sim | sim |
+| OpenCode | o que a CLI emitir | sem dado | o título que definir | sem dado |
+| Pi | o que a CLI emitir | sem dado | sem dado | sem dado |
+| Antigravity | o que a CLI emitir | sem dado | sem dado | sem dado |
+
+O estado de cada uma está em [Estado no card](#estado-no-card). No Pi e no Antigravity, o campo Modelo da nova sessão vira `--model`; vazio, vale o padrão da CLI.
 
 As duas CLIs abrem com a ferramenta de tarefas ligada: o card mostra `3/7` e a aba Geral, o que foi feito (✓) e o que falta (○). Para desligar, ponha `tarefas = false` no mesmo arquivo. Nenhum arquivo do Codex é alterado.
 

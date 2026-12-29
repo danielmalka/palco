@@ -131,3 +131,11 @@ Sim para estado, precisa de você, tema, contagem de tarefas, comando (OSC 9), m
 - Um só modelo por CLI nas aprovações (`haiku`; `gpt-6-luna` com esforço `low`). Outros modelos podem nomear as ferramentas de outro jeito.
 - Não testados: aprovação dentro de subagente, pergunta ao usuário, plano do Claude, MCP, compactação, edição de vários arquivos, comando longo (corte em `msg` e OSC 9), "sempre permitir" e reabrir com aprovação pendente.
 - Codex: a política `untrusted` não existe em 0.180.0 (só `on-request` e `never`). O teste usou `on-request` com `-s read-only`.
+
+## Aviso com a janela fechada (provado em 2026-12-28, WSL2)
+
+Um processo solto (`setsid`, sem terminal, só com `HOME` e `LANG` no ambiente, sem `WSL_INTEROP`), depois de fechado o pseudoterminal que o iniciou, chamou `/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` por caminho absoluto. A notificação saiu (o Windows respondeu `Enabled` e ela constava na central de notificações). Ela usa o identificador de aplicativo do próprio PowerShell: nada foi instalado nem registrado.
+
+- `detachedEnv` não mudou. O aviso aponta `WSL_INTEROP` para `/run/WSL/1_interop`, o socket do init da distribuição, que não depende do terminal de nenhuma janela.
+- A primeira chamada sem `WSL_INTEROP` falhou uma vez (`UtilAcceptVsock: accept4 failed 110`) e as nove seguintes passaram. Por isso o Palco tenta uma segunda vez quando o comando falha.
+- Não provado: fechar de fato a janela do Windows Terminal que iniciou o processo, o som, e o caminho do Linux (`notify-send` e tocadores não existem nesta máquina).
