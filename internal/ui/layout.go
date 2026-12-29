@@ -15,6 +15,8 @@ const (
 	screenNew
 	screenBack
 	screenOverview
+	screenHistory
+	screenSettings
 )
 
 func (m *model) narrow() bool { return m.width < narrowBelow }

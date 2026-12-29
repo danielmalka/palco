@@ -4,7 +4,7 @@
 |---|---|
 | Status | aprovado em 2026-12-27 |
 | Responsável | dono do produto |
-| Criado / atualizado | 2026-12-27 / 2026-12-27 |
+| Criado / atualizado | 2026-12-27 / 2026-12-28 |
 | Tickets | nenhum ainda |
 
 ## 1. Problema
@@ -152,6 +152,7 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R25 Depois de reiniciar a máquina, o Palco deve listar as sessões que estavam abertas ou em segundo plano quando ela parou. O dono escolhe quais retomar. Sessões que o dono encerrou, ou cuja CLI já tinha saído, ficam só no histórico.
 - R26 O Palco não deve retomar sessão sozinho.
 - R27 Quando a CLI não permite retomar a conversa, a lista deve dizer isso antes de abrir uma sessão nova.
+- R57 Ao retomar, o Palco deve repetir, da abertura da sessão, só o nome que o dono digitou. O `dh-orc` volta completo; opções escritas à mão se perdem. A pasta e o identificador da conversa dizem onde e o que retomar.
 - R28 Fechar uma sessão que trabalha ou espera o dono deve pedir confirmação: segundo plano, encerrar ou cancelar.
 - R29 Só o usuário dono das sessões deve conseguir ler ou controlar o processo em segundo plano.
 
@@ -167,7 +168,8 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R37 Valor inválido na configuração não deve impedir o Palco de abrir. Ele usa o padrão e avisa qual valor ignorou.
 - R38 O aviso "precisa de você" deve ter três opções: notificação do sistema (padrão), som ou nada.
 - R39 A linha de baixo deve mostrar o prefixo e como ver os atalhos.
-- R48 O aviso de R38 deve sair também com a janela do Palco fechada.
+- R48 Os avisos de R38 e R56 devem sair também com a janela do Palco fechada.
+- R56 Além do "precisa de você", o Palco deve avisar quando uma sessão termina e o dono não está olhando para ela. "Termina" é a CLI acabar a resposta ou sair sem o dono pedir; numa sessão de shell, só a saída. O aviso usa a opção escolhida em R38 ("nada" silencia os dois avisos), e o dono pode desligar só este aviso de término.
 
 ### Configuração das CLIs
 
@@ -184,7 +186,7 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R44 O Palco não deve gravar texto de conversa, comando, diff, saída de tela nem variável de ambiente.
 - R45 O Palco não deve gravar como título um pedido ou uma resposta da conversa. Sem título próprio da CLI, grava "sem título".
 
-Formato proposto (sugestão): TOML para a configuração e uma linha JSON por sessão para o histórico e a lista de sessões. A lista de sessões guarda pasta, CLI, modelo, título e identificador para retomar.
+Formato proposto (sugestão): TOML para a configuração e uma linha JSON por sessão para o histórico e a lista de sessões. A lista de sessões guarda identificador, CLI, projeto, pasta inteira, nome digitado, título, identificador da conversa, início, fim e resultado. O modelo não é guardado nem repetido; aparece no card só enquanto a sessão vive.
 
 - R52 O Palco não deve apagar o histórico sozinho. O dono apaga os arquivos de texto em `~/.palco` quando quiser. Esta entrega não tem comando próprio para isso.
 
@@ -259,6 +261,8 @@ O desenho não deve travar o que vem depois. Ele deve evitar:
 - A39 Quando a CLI não informa tarefas, então o card não mostra progresso e a aba Geral não mostra listas de feito e não feito. [requirement]
 - A40 Quando a prova 1 falha sobre o Bubble Tea v2, então a construção para e o dono decide, sem trocar de tecnologia antes. [requirement]
 - A41 Quando a `charm.land/cvt` passa os 10 itens no teste à mão, então o Palco usa `charm.land/cvt`. [requirement]
+- A42 Quando uma sessão termina e o dono não está olhando para ela, então o aviso escolhido sai, também com a janela fechada; com o aviso de término desligado, não sai, e o "precisa de você" continua. [requirement]
+- A43 Quando o dono retoma uma sessão aberta com `dh-orc`, então o Palco abre o mesmo apelido, na mesma pasta e conversa, e opção digitada à mão não volta. [requirement]
 
 ## Medida de sucesso
 
@@ -297,6 +301,7 @@ O produto é novo. A primeira entrega cria ou atualiza:
 - Sem título próprio da CLI, o histórico grava "sem título".
 - A notificação leva só o projeto e o tipo de pedido, sem o comando.
 - Emenda de 2026-12-28 (D5 do plano, aprovada pelo dono em 2026-12-27): na prova 1, o dono testa à mão a `cvt`; a `tuios.dev/vt`, só se a `cvt` falhar. O teste automático cobre as duas. Muda a seção 2.2, A1 e A41. O A1 também segue a premissa P3 do plano aprovado: o Prefixo é conferido à mão uma vez por terminal.
+- Emenda de 2026-12-28 (respostas do dono "1a, 2b, 3a"): a tela de aprovação continua, feita por último, sem mudar regra; há aviso também quando uma sessão termina sem o dono olhar, com opção de desligar (R48, R56, A42); a retomada repete só o nome digitado (R57, A43 e seção Dados); o modelo não é guardado nem repetido.
 
 ### Riscos
 

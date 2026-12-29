@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 
+	"github.com/danielmalka/palco/internal/config"
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/session"
@@ -20,7 +22,7 @@ const usage = `uso:
   palco -- <comando> [args]   abre uma sessão
   palco                       volta às sessões vivas
   palco --encerrar-tudo       encerra todas as sessões
-dentro: ctrl+] ? mostra os atalhos, ctrl+] q sai sem encerrar nada`
+dentro: %[1]s %[2]s mostra os atalhos, %[1]s %[3]s sai sem encerrar nada`
 
 func main() {
 	session.NewEmulator = cvtterm.New
@@ -57,7 +59,8 @@ func screen(args []string, out io.Writer) error {
 	flags.SetOutput(io.Discard)
 	endEvery := flags.Bool("encerrar-tudo", false, "")
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-		_, err = fmt.Fprintln(out, usage)
+		set, _ := config.Load(settingsPath())
+		_, err = fmt.Fprintf(out, usage+"\n", set.Prefix, set.Keys["ajuda"], set.Keys["sair"])
 		return err
 	} else if err != nil {
 		return fmt.Errorf("opção inválida: %w", err)
@@ -75,7 +78,7 @@ func screen(args []string, out io.Writer) error {
 		return errors.New("falta o comando depois de --")
 	}
 
-	cfg := ui.Config{Connect: connect, Env: os.Environ()}
+	cfg := ui.Config{Connect: connect, Env: os.Environ(), Settings: settingsPath()}
 	// Only a command needs the folder; without one, a removed folder is no reason
 	// to keep the window from the live sessions.
 	dir, err := os.Getwd()
@@ -98,6 +101,15 @@ func screen(args []string, out io.Writer) error {
 		_, _ = fmt.Fprintln(out, "palco: "+farewell)
 	}
 	return err
+}
+
+// settingsPath is ~/.palco/config.toml, empty without a home.
+func settingsPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".palco", "config.toml")
 }
 
 // endAll ends every session of the background process and says how many.

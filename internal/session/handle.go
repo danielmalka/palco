@@ -58,6 +58,8 @@ func (srv *server) handle(c *client, m protocol.Msg) {
 		}
 	case protocol.TypeCancel:
 		srv.cancelOpens(c)
+	case protocol.TypeHistory:
+		srv.search(c, m.Text)
 	case protocol.TypeShow, protocol.TypeKey, protocol.TypePaste, protocol.TypeMouse,
 		protocol.TypeFocus, protocol.TypeScroll, protocol.TypeClose,
 		protocol.TypeBackground, protocol.TypePeek:
@@ -127,6 +129,12 @@ func (srv *server) reported(s *session, r report) {
 		srv.record(s, happened(s.report.State, r.State))
 	}
 	before := s.report
+	if r.topic != "" {
+		s.named = r.topic
+		if srv.sessions[s.id] == s {
+			srv.retitle(s)
+		}
+	}
 	s.report = r
 	if r.thread != "" {
 		srv.follow(s, r.thread)
@@ -241,6 +249,26 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error
 	// program has asked for reports.
 	s.with(func(e terminal.Emulator) { s.setColors(e, fg, bg) })
 
+	// Held until the first line is written, which no other may come before.
+	s.logging.Lock()
+	if err := srv.add(c, s, id, proc, warnings, cancel); err != nil {
+		return err
+	}
+	// Written before supervise, so that the line of the end comes after it.
+	kept := srv.keep(s.entry)
+	srv.mu.Lock()
+	if !kept {
+		srv.warn(msgNotKept)
+	}
+	srv.retitle(s) // the program may have told its topic already
+	srv.mu.Unlock()
+	s.logging.Unlock()
+	go srv.supervise(s)
+	return nil
+}
+
+// add lists s, unless cancel was closed, and tells the screen.
+func (srv *server) add(c *client, s *session, id string, proc *platform.Process, warnings []string, cancel <-chan struct{}) error {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	// Asked under mu: after a cancel, nothing more is listed.
@@ -256,6 +284,7 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error
 	// The screen orders by it, so no two are the same.
 	srv.started = max(time.Now().UnixMilli(), srv.started+1)
 	s.started = srv.started
+	s.entry = entryOf(s)
 	s.told = srv.early[id]
 	srv.sessions[s.id] = s
 	srv.running.Add(1)
@@ -264,7 +293,6 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error
 	for _, w := range warnings {
 		c.fail(s.id, w)
 	}
-	go srv.supervise(s)
 	// After opened; also for a screen that took over meanwhile.
 	srv.notify()
 	return nil
@@ -284,6 +312,7 @@ func (srv *server) act(c *client, s *session, m protocol.Msg) error {
 	var apply func(terminal.Emulator)
 	switch m.Type {
 	case protocol.TypeClose:
+		s.asked.Store(true) // before the end it causes
 		s.close()
 		return nil
 	case protocol.TypeShow:

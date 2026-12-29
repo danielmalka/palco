@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/danielmalka/palco/internal/config"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/terminal"
 )
@@ -22,6 +23,8 @@ const (
 	colorWait = 300 * time.Millisecond
 	// blinkEvery is half of the 1.2 s blink of the prototype.
 	blinkEvery = 600 * time.Millisecond
+	// warningFor is how long a warning of the start stays without a key.
+	warningFor = 8 * time.Second
 	// retryEvery is the pause between attempts to connect again.
 	retryEvery = time.Second
 	sendWait   = 5 * time.Second
@@ -54,6 +57,7 @@ type Config struct {
 	Env      []string         // of this window, for sessions it opens
 	Dir      string           // the folder this window was started in
 	Hangup   <-chan os.Signal // signals that ask the screen to leave
+	Settings string           // the file of the settings, empty for the defaults only
 }
 
 // incoming is one result of Recv; conn tells an old connection apart.
@@ -74,6 +78,7 @@ type (
 	retry          struct{}
 	blink          struct{}
 	minute         struct{} // the ages on screen moved on
+	hushed         struct{} // the warning of the start was told for long enough
 )
 
 type model struct {
@@ -108,8 +113,13 @@ type model struct {
 	waited        bool   // the colors are not waited for any longer
 	attached      bool   // open or show was sent
 
+	settings string        // the path of the settings file
+	set      config.Config // the settings in effect
+	opts     prefs         // the settings screen
+	hist     history       // the history screen
+
 	down   bool // the connection dropped
-	prefix bool // ctrl+] was pressed
+	prefix bool // the prefix was pressed
 	notice string
 	// What is ignored for a moment, see quiet.go.
 	quietUntil time.Time // everything sent to the program
@@ -122,11 +132,16 @@ type model struct {
 	queueUntil time.Time
 	shut       bool // nothing more is queued
 	arrived    bool
-	keyUntil   time.Time // quietKey only
-	quietKey   rune
-	closed     bool           // the last key closed a dialog or a form
-	held       uint16         // mouse buttons pressed in the area, one bit each
-	last       terminal.Mouse // the last mouse event sent
+	warning    string // of the settings, told at the start for a while
+	// The letter of a shortcut, see quiet.go.
+	late         late
+	letter       bool      // the last key was the letter of a shortcut
+	tellsRepeats bool      // the terminal tells the repeats of a key
+	keyUntil     time.Time // quietKey only
+	quietKey     rune
+	closed       bool           // the last key closed a dialog or a form
+	held         uint16         // mouse buttons pressed in the area, one bit each
+	last         terminal.Mouse // the last mouse event sent
 
 	// A timer runs only while a card needs the owner.
 	blinking, faded bool
@@ -142,12 +157,22 @@ func newModel(cfg Config) *model {
 		m.screen = screenOverview
 	}
 	m.list(cfg.Sessions)
+	m.settings = cfg.Settings
+	m.loadSettings()
+	// Said at once: the owner may not open the settings screen.
+	if warnings := slices.Concat(m.opts.warnings, config.Conflicts(m.set)); len(warnings) > 0 {
+		m.warning = warnings[0] // apart from notice, which a session shown clears
+	}
 	return m
 }
 
 // Init reads the connection and asks the outer terminal for its colors.
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(recv(m.conn), graphemeWidth, tea.RequestBackgroundColor, tea.RequestForegroundColor,
+	var hush tea.Cmd
+	if m.warning != "" {
+		hush = tea.Tick(warningFor, func(time.Time) tea.Msg { return hushed{} })
+	}
+	return tea.Batch(hush, recv(m.conn), graphemeWidth, tea.RequestBackgroundColor, tea.RequestForegroundColor,
 		tea.Tick(colorWait, func(time.Time) tea.Msg { return colorsTimedOut{} }))
 }
 
@@ -210,6 +235,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.key(msg.Key())
 	case tea.PasteMsg:
+		m.flush() // typed before
 		m.prefix, m.notice = false, ""
 		switch {
 		case m.awaiting():
@@ -219,7 +245,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.input(protocol.Msg{Type: protocol.TypePaste, Text: msg.Content})
 		case m.screen == screenNew && m.confirm == nil && !m.help:
 			m.form.add(msg.Content)
+		case m.screen == screenHistory && m.hist.searching && m.confirm == nil && !m.help:
+			m.addQuery(msg.Content)
 		}
+	case heldDue:
+		m.due(msg)
+	case hushed:
+		m.warning = ""
 	case tea.MouseClickMsg:
 		m.mouse(terminal.MousePress, msg.Mouse())
 	case tea.MouseReleaseMsg:
@@ -341,6 +373,13 @@ func (m *model) receive(in incoming) tea.Cmd {
 		return tea.Quit
 	case msg.Type == protocol.TypeError && m.want != "" && msg.ID == m.want:
 		m.want = "" // it will not come
+	case msg.Type == protocol.TypeHistory:
+		m.found(msg)
+	case msg.Type == protocol.TypeWarning:
+		m.notice = protocol.Clean(msg.Text)
+	// A process of the version before does not know the history.
+	case msg.Type == protocol.TypeError && msg.ID == "" && msg.Text == unknownType && m.hist.waiting:
+		m.hist.waiting, m.hist.fail = false, msgOld
 	case msg.Type == protocol.TypeSessions:
 		m.activity = msg.Activity
 		m.list(msg.Sessions)
@@ -362,6 +401,9 @@ func (m *model) receive(in incoming) tea.Cmd {
 			c.frame = *msg.Frame
 		}
 	case msg.Type == protocol.TypeExited:
+		if m.screen == screenHistory {
+			m.search() // its end is already written
+		}
 		if i := m.index(msg.ID); i >= 0 {
 			c := &m.cards[i]
 			c.exited, c.code = true, msg.Code
@@ -445,5 +487,8 @@ func (m *model) resume(r reconnected) tea.Cmd {
 	}
 	m.releaseHeld()
 	m.start()
+	if m.screen == screenHistory {
+		m.search()
+	}
 	return recv(m.conn)
 }

@@ -238,13 +238,24 @@ func (m *model) drawOverview(g *grid, x, w, h int) {
 	}
 	lines := m.overviewLines(g, x, w)
 	at := slices.IndexFunc(lines, func(l line) bool { return l.mark == m.row })
-	// The chosen line stays above the last one, which may tell what is below,
-	// and takes with it what follows and cannot be chosen, such as its tasks.
+	// What follows the chosen line and cannot be chosen, such as its tasks, goes
+	// with it.
 	last := at
 	for at >= 0 && last+1 < len(lines) && lines[last+1].mark == (mark{}) {
 		last++
 	}
-	first := max(0, min(last-room+2, at-1, len(lines)-room))
+	drawLines(g, lines, follow(at, last, len(lines), room), at, x, top, w, room)
+}
+
+// follow is the first line in view that keeps the chosen one, at, to last,
+// above the line that may tell what is below.
+func follow(at, last, n, room int) int {
+	return max(0, min(last-room+2, at-1, n-room))
+}
+
+// drawLines draws the lines from first that fit in room rows, telling what is
+// above and below, but never over the chosen one.
+func drawLines(g *grid, lines []line, first, at, x, top, w, room int) {
 	for i := first; i < min(len(lines), first+room); i++ {
 		y := top + i - first
 		switch {

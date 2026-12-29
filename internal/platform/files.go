@@ -52,6 +52,11 @@ func PrepareDir(path string) error {
 		}
 		name := filepath.Join(path, e.Name())
 		if info.Mode()&fs.ModeSymlink != 0 {
+			// The settings are never read through a link, which is no reason to
+			// keep Palco from opening, or from ending its sessions.
+			if e.Name() == "config.toml" {
+				continue
+			}
 			return fmt.Errorf("%s is a link: remove it", name)
 		}
 		if err := owned(name, info); err != nil {
@@ -166,4 +171,29 @@ func Listen(path string) (*net.UnixListener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// OpenAppend opens a file of the user to add to its end, creating it with 0600
+// and tightening an existing one. A link in its place is refused. It can also
+// read, to see how the file ends.
+func OpenAppend(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", path)
+	}
+	if err == nil {
+		err = owned(path, info)
+	}
+	if err == nil && info.Mode().Perm() != 0o600 {
+		err = f.Chmod(0o600)
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }

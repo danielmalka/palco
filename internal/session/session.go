@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/danielmalka/palco/internal/history"
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/provider"
@@ -95,6 +96,18 @@ type session struct {
 	srv        *server
 	proc       *platform.Process
 	in         *queue // from the emulator to the program
+	// The history. entry is the last line written, but for the end: set before
+	// the session is listed, then guarded by server.mu, as named, the last topic
+	// of the title, and titling, that a line is to be written. logging orders the
+	// lines and guards logged, that the end is written. asked is that the owner
+	// ended the session.
+	entry   history.Entry
+	named   string
+	titling bool
+	titles  int // lines written for a title, guarded by server.mu
+	logging sync.Mutex
+	logged  bool
+	asked   atomic.Bool
 
 	mu     sync.Mutex // serializes the emulator, except Read
 	emu    terminal.Emulator

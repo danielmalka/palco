@@ -112,7 +112,9 @@ func (m *model) right(g *grid, x, w, h int) {
 	}
 	at := tab(x+1, general, m.screen == screenOverview, m.openOverview)
 	at = tab(at, "Sessão", m.screen == screenSession, func() { m.screen = screenSession })
-	tab(at, back, m.screen == screenBack, m.openBack)
+	at = tab(at, back, m.screen == screenBack, m.openBack)
+	at = tab(at, "Histórico", m.screen == screenHistory, m.openHistory)
+	tab(at, "Configurações", m.screen == screenSettings, m.openSettings)
 	rule := strings.Repeat("─", w)
 	g.text(x, 1, rule, fg(colDim), w)
 	c := m.current()
@@ -122,6 +124,12 @@ func (m *model) right(g *grid, x, w, h int) {
 		return
 	case m.screen == screenBack:
 		m.drawBack(g, x, w, h)
+		return
+	case m.screen == screenHistory:
+		m.drawHistory(g, x, w, h)
+		return
+	case m.screen == screenSettings:
+		m.drawSettings(g, x, w, h)
 		return
 	case m.screen == screenOverview && len(m.cards)+len(m.hidden) > 0:
 		m.drawOverview(g, x, w, h)
@@ -158,15 +166,17 @@ func (m *model) status() (string, uv.Style) {
 	case m.farewell != "":
 		text = m.farewell
 	case m.down:
-		text, st = "sem conexão, tentando de novo · ctrl+] q sai", bold(colAmber)
+		text, st = "sem conexão, tentando de novo · "+m.combo("sair")+" sai", bold(colAmber)
 	case m.prefix:
-		text, st = "ctrl+] …  aperte a tecla do atalho (Esc cancela)", bold(colAmber)
+		text, st = m.set.Prefix+" …  aperte a tecla do atalho (Esc cancela)", bold(colAmber)
 	case c != nil && c.exited && m.screen == screenSession:
-		text = fmt.Sprintf("terminou: código %d · ctrl+] x fecha o card · ctrl+] q sai", c.code)
+		text = fmt.Sprintf("terminou: código %d · %s fecha o card · %s sai", c.code, m.combo("fechar"), m.combo("sair"))
 	case m.notice != "":
 		return m.notice, bold(colAmber)
+	case m.warning != "":
+		return m.warning, bold(colAmber)
 	default:
-		return "ctrl+] ?  atalhos", st
+		return m.combo("ajuda") + "  atalhos", st
 	}
 	if m.notice != "" {
 		text += " · " + m.notice

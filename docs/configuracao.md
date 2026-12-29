@@ -14,7 +14,7 @@ Ao abrir `claude`, pelo formulário ou por `palco -- claude`, o Palco acrescenta
 
 A cada chamada, `palco statusline`:
 
-1. envia ao processo do Palco o nome do modelo, o uso do contexto e o nome da sessão. Nada disso é gravado em disco;
+1. envia ao processo do Palco o nome do modelo, o uso do contexto e o nome da sessão. Em disco fica só o nome da sessão, como título no [histórico](#histórico), quando ele aparece ou muda;
 2. executa a sua statusline com a mesma entrada, por `sh -c`, e devolve a saída e o código de saída dela. Depois de 5 segundos ela é encerrada.
 
 A sua statusline é a primeira encontrada em `.claude/settings.local.json` (do repositório git e da pasta), `.claude/settings.json` da pasta e `settings.json` de `~/.claude` (ou de `CLAUDE_CONFIG_DIR`). Num submódulo, ou com `git init --separate-git-dir`, o `settings.local.json` da raiz do repositório não é procurado, só o da pasta: um `.git` que aponta para outro lugar poderia ser forjado. Desses arquivos o Palco só usa a chave `statusLine`. Sem statusline sua, a linha fica vazia; o Claude Code esconde algumas dicas do rodapé quando existe uma statusline.
@@ -46,9 +46,74 @@ Os seus argumentos seguem iguais e na mesma ordem. O que o seu comando já defin
 
 O título traz o identificador da conversa, que o Codex corta nos primeiros 29 caracteres. Quando o Codex termina, fica ocioso ou espera por você, o Palco procura em `sessions/`, de `~/.codex` (ou de `CODEX_HOME`), nas pastas do dia da conversa e dos vizinhos, o único arquivo com esse começo, e lê o fim dele (até 1 MiB): modelo, uso do contexto e lista de tarefas. Sem arquivo, ou com mais de um, o card mostra "sem dado". O formato é interno do Codex: se mudar, também "sem dado". O nome das tarefas fica só em memória.
 
+## Histórico
+
+O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 0600 numa pasta 0700, uma linha de JSON quando a sessão abre, outra quando termina e, no Claude Code, quando o tema muda. Vale a última linha de cada sessão.
+
+| Campo | O que é |
+|---|---|
+| `id` | identificador da sessão no Palco |
+| `cli` | `Claude Code`, `Codex`, `OpenCode`, `shell` ou o nome do programa, sem argumentos |
+| `project` | nome da pasta, sem o caminho |
+| `title` | o tema da sessão no Claude Code, gravado quando aparece ou muda (mudanças seguidas viram uma linha só) e na linha do fim; nas outras, no shell e na linha do começo, "sem título" |
+| `started`, `ended` | datas, em milissegundos desde 1970 |
+| `result` | `ok` (código 0), `falhou` (outro código) ou `encerrada` (você pediu) |
+
+Uma sessão sem linha de fim, deixada por um processo que já não existe (o computador desligou, por exemplo), aparece como `interrompida`. Nada de conversa, comando, argumento, variável de ambiente, texto colado, nome de tarefa, frase de aprovação ou saída de tela é gravado. Um título ou um nome de pasta pode, por si, conter algo que você não queria guardar.
+
+O Palco nunca apaga nem reescreve o arquivo. Para limpar o histórico, apague-o; ele volta a ser criado na próxima sessão. Uma linha quebrada é ignorada. Se o arquivo não puder ser gravado, as sessões seguem e a tela avisa. Um `history.jsonl` que seja link simbólico é recusado. A aba mostra no máximo 500 sessões, as mais novas primeiro, e avisa quando corta; a busca olha o arquivo inteiro e não diferencia maiúsculas nem acentos.
+
+## O arquivo de configuração
+
+`~/.palco/config.toml`. Sem ele valem os padrões, e o Palco só o cria quando você muda algo na aba Configurações.
+
+```toml
+dados_extras = true
+tarefas = true
+prefixo = "ctrl+]"
+
+[atalhos]
+geral = "g"
+nova = "n"
+resgatar = "r"
+historico = "h"
+config = "c"
+anterior = "k"
+proxima = "j"
+fechar = "x"
+ajuda = "?"
+sair = "q"
+busca = "/"
+```
+
+| Chave | O que é | Padrão |
+|---|---|---|
+| `dados_extras` | o Palco passa opções às CLIs para mostrar modelo, contexto e tarefas | `true` |
+| `tarefas` | liga a ferramenta de tarefas das CLIs; precisa de `dados_extras` | `true` |
+| `prefixo` | tecla antes de todo atalho: `ctrl+` e uma letra (menos `h`, `i`, `j` e `m`, que o terminal pode entregar como Backspace, Tab e Enter), `space`, `\`, `]`, `^` ou `_` | `ctrl+]` |
+| `geral` | ir para a aba Geral | `g` |
+| `nova` | nova sessão | `n` |
+| `resgatar` | segundo plano | `r` |
+| `historico` | histórico | `h` |
+| `config` | configurações | `c` |
+| `anterior` | sessão anterior | `k` |
+| `proxima` | próxima sessão | `j` |
+| `fechar` | fechar a sessão | `x` |
+| `ajuda` | mostrar os atalhos | `?` |
+| `sair` | sair sem encerrar nada | `q` |
+| `busca` | buscar no histórico, sem o prefixo | `/` |
+
+Cada atalho é uma tecla que escreve um caractere; maiúscula é diferente de minúscula. De `1` a `9` é fixo: escolhem a sessão.
+
+A tela avisa quando duas ações têm a mesma tecla (então só uma delas responde) e quando o prefixo é usado por tmux, shell, Claude Code ou Codex. Um valor inválido é ignorado, com aviso, e vale o padrão daquela chave; um arquivo que não é TOML vale inteiro como padrão. `sair` e `config` com a mesma tecla voltam a `q` e `c`, para você não ficar preso.
+
+Ao gravar pela tela, o Palco troca só a linha da chave que mudou (ou acrescenta uma), mantém comentários e chaves que não conhece, troca o arquivo de uma vez e o deixa 0600. Quando não dá para fazer isso com segurança (tabela escrita numa linha só, arquivo inválido ou link simbólico), ele não grava e diz o que editar.
+
+Se o seu terminal não entregar o prefixo escolhido, clique na aba Configurações, ou feche a janela e edite o arquivo: as sessões continuam vivas.
+
 ## Como desligar
 
-Crie `~/.palco/config.toml` com:
+Na aba Configurações, ou em `~/.palco/config.toml`:
 
 ```toml
 dados_extras = false
@@ -62,4 +127,4 @@ Para desligar só as tarefas e manter o resto:
 tarefas = false
 ```
 
-As CLIs abrem sem a ferramenta de tarefas ligada pelo Palco, sem o gancho e sem a contagem no título. O Palco não cria esse arquivo. Sem ele, `dados_extras` e `tarefas` são `true`; se o arquivo for inválido, vale o padrão e aparece um aviso. O arquivo não pode ser um link simbólico: o Palco recusa links dentro de `~/.palco`.
+As CLIs abrem sem a ferramenta de tarefas ligada pelo Palco, sem o gancho e sem a contagem no título. As duas chaves também mudam na aba Configurações. Se o arquivo for um link simbólico, ele não é lido: valem os padrões e a tela avisa. Os outros arquivos de `~/.palco` não podem ser links.

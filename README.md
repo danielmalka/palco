@@ -40,6 +40,8 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 | `ctrl+] g` | aba Geral |
 | `ctrl+] n` | nova sessão |
 | `ctrl+] r` | segundo plano |
+| `ctrl+] h` | histórico |
+| `ctrl+] c` | configurações |
 | `ctrl+] k` | sessão anterior |
 | `ctrl+] j` | próxima sessão |
 | `ctrl+] 1-9` | ir para a sessão de 1 a 9 |
@@ -47,10 +49,19 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 | `ctrl+] q` | sair sem encerrar nada |
 | `ctrl+] ?` | mostrar os atalhos |
 | `ctrl+] ctrl+]` | enviar `ctrl+]` à CLI |
+| `/` | buscar no histórico, sem prefixo |
 
-Nas telas do próprio Palco, setas, Enter e Esc funcionam sem o prefixo. O mouse escolhe cards, botões e linhas, e a roda rola a barra e a aba Geral.
+Nas telas do próprio Palco, setas, Enter, Esc e a tecla de busca funcionam sem o prefixo. O mouse escolhe cards, botões e linhas, e a roda rola a barra e as abas Geral, Histórico e Configurações.
+
+### Como trocar
+
+Na aba Configurações (`ctrl+] c`, ou um clique), escolha a linha com as setas, aperte Enter e depois a tecla nova. A troca vale na hora e é gravada em `~/.palco/config.toml`; o resto do arquivo, com os seus comentários, fica como está. Você também pode editar o arquivo à mão: vale na próxima vez que abrir o Palco ou a aba. As chaves estão em [docs/configuracao.md](docs/configuracao.md).
 
 Ao fechar uma sessão viva, o Palco pergunta: deixar em 2º plano, encerrar ou cancelar. Abaixo de 112 colunas a barra vira ícones.
+
+## Histórico
+
+`ctrl+] h` abre as sessões que já rodaram, separadas por dia, com hora, CLI, projeto, título e resultado. `/` busca por título, projeto ou CLI; Esc limpa e, apertado de novo, volta à sessão. O Palco guarda só título, projeto, CLI, datas e resultado, em `~/.palco/history.jsonl`, e nunca apaga sozinho: para limpar, apague o arquivo. Detalhes em [docs/configuracao.md](docs/configuracao.md#histórico).
 
 ## Modelo, contexto e tarefas
 

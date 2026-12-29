@@ -95,7 +95,7 @@ func TestCards(t *testing.T) {
 	}
 	right := func(y int) string { return ansi.Cut(rows[y], sideWidth+1, 140) }
 	for y, want := range map[int]string{
-		0:  "  Geral   Sessão   Segundo plano",
+		0:  "  Geral   Sessão   Segundo plano   Histórico   Configurações",
 		1:  strings.Repeat("─", 105),
 		2:  " ✻ modelo: sem dado  loja-aurora  ? sem dado",
 		3:  strings.Repeat("─", 105),
