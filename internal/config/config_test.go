@@ -67,3 +67,14 @@ func TestLoadSurvivesAPanic(t *testing.T) {
 		t.Errorf("%+v %q", c, warnings)
 	}
 }
+
+func TestNoticeKeys(t *testing.T) {
+	c, warnings := parse(map[string]any{"notificacao": "nada", "avisar_ao_terminar": false})
+	if c.Notice != NoticeNone || c.NoticeDone || len(warnings) != 0 {
+		t.Errorf("%+v %q", c, warnings)
+	}
+	c, warnings = parse(map[string]any{"notificacao": "sirene", "avisar_ao_terminar": "sim"})
+	if c.Notice != NoticeSystem || !c.NoticeDone || len(warnings) != 2 {
+		t.Errorf("%+v %q", c, warnings)
+	}
+}

@@ -43,6 +43,10 @@ func providerColor(k provider.Kind) color.Color {
 		return colCyan
 	case provider.OpenCode:
 		return colPurple
+	case provider.Pi:
+		return colGreen
+	case provider.Antigravity:
+		return colBlue
 	}
 	return colDim
 }

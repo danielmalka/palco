@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielmalka/palco/internal/history"
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
+	"github.com/danielmalka/palco/internal/provider"
 	"github.com/danielmalka/palco/internal/terminal"
 )
 
@@ -47,6 +49,10 @@ func (srv *server) handle(c *client, m protocol.Msg) {
 	if !current { // replaced, on its way out
 		return
 	}
+	// Close of an entry of the list from before a restart dismisses it.
+	if m.Type == protocol.TypeClose && s == nil && srv.dismiss(m.ID) {
+		return
+	}
 
 	var err error
 	switch m.Type {
@@ -54,12 +60,24 @@ func (srv *server) handle(c *client, m protocol.Msg) {
 		if needsAlias(m) {
 			srv.openAlias(c, m)
 		} else {
-			err = srv.open(c, m, srv.pending())
+			err = srv.open(c, m, srv.pending(), nil)
 		}
+	case protocol.TypeResume:
+		err = srv.resume(c, m)
 	case protocol.TypeCancel:
 		srv.cancelOpens(c)
+		if m.Code == protocol.Leaving {
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			srv.quitting = true
+			srv.leaveIfIdle()
+		}
 	case protocol.TypeHistory:
 		srv.search(c, m.Text)
+	case protocol.TypeWatch:
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		c.watching = m.Text
 	case protocol.TypeShow, protocol.TypeKey, protocol.TypePaste, protocol.TypeMouse,
 		protocol.TypeFocus, protocol.TypeScroll, protocol.TypeClose,
 		protocol.TypeBackground, protocol.TypePeek:
@@ -90,11 +108,13 @@ func (srv *server) hello(c *client) {
 		old.finish()
 	}
 	srv.screen, c.greeted = c, true
+	srv.quitting = false // a window that comes after wants the process
 	c.push(srv.list())
-	// Connect hands on the sessions only: the activity comes in a list after it.
-	if len(srv.activity) > 0 {
+	// Connect hands on the sessions only: the rest comes in a list after it.
+	if len(srv.activity) > 0 || len(srv.past) > 0 {
 		c.relist()
 	}
+	srv.tellUnsent()
 }
 
 // list is the sessions message. The caller holds mu.
@@ -109,6 +129,11 @@ func (srv *server) list() protocol.Msg {
 		}
 		info.Done, info.Total, info.Tasks = s.progress()
 		m.Sessions = append(m.Sessions, info)
+	}
+	for _, e := range srv.past {
+		p := shown(e)
+		p.Resumable, p.Dir = resumable(e), plain(clip(e.Dir, maxText))
+		m.Past = append(m.Past, p)
 	}
 	return m
 }
@@ -126,7 +151,13 @@ func (srv *server) reported(s *session, r report) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if srv.sessions[s.id] == s {
-		srv.record(s, happened(s.report.State, r.State))
+		what := happened(s.report.State, r.State)
+		srv.record(s, what)
+		srv.alert(s, what)
+		// Of a shell only the exit counts: anything in it may say it is done.
+		if what == finished && provider.Of(s.program) != provider.Shell {
+			srv.alertFinished(s)
+		}
 	}
 	before := s.report
 	if r.topic != "" {
@@ -198,8 +229,9 @@ func (srv *server) release() {
 	srv.opening.Done()
 }
 
-// open starts the program of m, unless cancel is closed first.
-func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error {
+// open starts the program of m, unless cancel is closed first. from is the
+// session of the history it opens again, nil for a new one.
+func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from *history.Entry) error {
 	if err := checkSize(m.Cols, m.Rows); err != nil {
 		return err
 	}
@@ -219,8 +251,14 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error
 	// Deferred first, so that it runs after mu is unlocked below. Until then the
 	// new session also counts as starting, which only errs on the refusing side.
 	defer srv.release()
+	typed := m.Argv[0]
 	if m.Argv, err = resolve(m, cancel); err != nil {
 		return err
+	}
+	if from != nil {
+		if m.Argv, err = again(m.Argv, *from); err != nil {
+			return err
+		}
 	}
 	id := rand.Text()
 	// Before the program starts, which may report at once. It runs after mu is
@@ -245,17 +283,31 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error
 	s := newSession(srv, m, emu, proc)
 	s.id = id // the one its program was given
 	s.options = opts
+	s.folder, s.from, s.opened = m.Dir, from, time.Now()
+	if real, err := filepath.EvalSymlinks(m.Dir); err == nil && real != m.Dir {
+		s.real = real
+	}
+	if oneProgram(typed) {
+		s.typed = typed
+	}
+	// Known at once, unless a change of it could not be seen.
+	if from != nil && opts.tracked && resumable(*from) {
+		s.thread = from.Thread
+	}
 	// Nothing reads Emulator yet: setting colors sends nothing before the
 	// program has asked for reports.
 	s.with(func(e terminal.Emulator) { s.setColors(e, fg, bg) })
 
 	// Held until the first line is written, which no other may come before.
 	s.logging.Lock()
-	if err := srv.add(c, s, id, proc, warnings, cancel); err != nil {
+	if err := srv.add(c, s, id, proc, warnings, cancel, from); err != nil {
 		return err
 	}
 	// Written before supervise, so that the line of the end comes after it.
 	kept := srv.keep(s.entry)
+	if from != nil {
+		kept = srv.resumed(*from) && kept
+	}
 	srv.mu.Lock()
 	if !kept {
 		srv.warn(msgNotKept)
@@ -268,7 +320,7 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}) error
 }
 
 // add lists s, unless cancel was closed, and tells the screen.
-func (srv *server) add(c *client, s *session, id string, proc *platform.Process, warnings []string, cancel <-chan struct{}) error {
+func (srv *server) add(c *client, s *session, id string, proc *platform.Process, warnings []string, cancel <-chan struct{}, from *history.Entry) error {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	// Asked under mu: after a cancel, nothing more is listed.
@@ -288,7 +340,11 @@ func (srv *server) add(c *client, s *session, id string, proc *platform.Process,
 	s.told = srv.early[id]
 	srv.sessions[s.id] = s
 	srv.running.Add(1)
-	c.push(protocol.Msg{Type: protocol.TypeOpened, ID: s.id})
+	opened := protocol.Msg{Type: protocol.TypeOpened, ID: s.id}
+	if from != nil {
+		opened.Text = from.ID
+	}
+	c.push(opened)
 	// After opened, so that it is about a session the screen shows.
 	for _, w := range warnings {
 		c.fail(s.id, w)

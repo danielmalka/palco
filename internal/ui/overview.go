@@ -128,6 +128,12 @@ func (m *model) overviewLines(g *grid, x, w int) []line {
 		}
 	}
 	lines = append(lines, line{})
+	if len(m.past.entries) > 0 {
+		lines = append(lines, line{draw: func(y int) {
+			g.text(x+1, y, m.pastLine(), bold(colCyan), w-2)
+			g.click(x, y, w, 1, m.openBack)
+		}}, line{})
+	}
 	title("SESSÕES", colText)
 	for i := range sessions {
 		c := &sessions[i]

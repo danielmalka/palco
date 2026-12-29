@@ -42,9 +42,17 @@ type server struct {
 	screen    *client // the connection that said hello last
 	used      bool    // a connection arrived, or startGrace passed
 	closing   bool
+	quitting  bool             // --encerrar-tudo asked it to leave
+	lingering bool             // a moment is being given to a warning on its way
 	starting  int              // opens in flight
 	started   int64            // of the last session opened
 	activity  []protocol.Event // the last ones, in memory only
+
+	gen      int64                    // when this process started, in milliseconds
+	past     []history.Entry          // open before the last stop, not opened again
+	resuming map[string]bool          // of past, being opened
+	held     map[string]history.Entry // ends not written yet, see hold
+	alerts   alerts                   // see notify.go
 
 	opening, running, writers sync.WaitGroup
 }
@@ -79,7 +87,12 @@ func Run() error {
 		return err
 	}
 
-	srv := &server{listener: listener, history: log, sessions: map[string]*session{}, ended: map[string]bool{}, clients: map[*client]bool{}}
+	srv := &server{listener: listener, history: log, sessions: map[string]*session{}, ended: map[string]bool{}, clients: map[*client]bool{},
+		gen: time.Now().UnixMilli()}
+	// Without it there is nothing to open again; the history screen says why.
+	if past, err := log.Pending(srv.gen, maxPast, usable); err == nil {
+		srv.past = past
+	}
 	go func() {
 		<-stop
 		srv.mu.Lock()
@@ -134,9 +147,37 @@ func (srv *server) leave() {
 }
 
 func (srv *server) leaveIfIdle() {
-	if srv.used && len(srv.clients) == 0 && len(srv.sessions) == 0 && srv.starting == 0 {
-		srv.leave()
+	if srv.quitting {
+		if len(srv.sessions) == 0 && srv.starting == 0 {
+			srv.leave()
+		}
+		return
 	}
+	if !srv.idle() {
+		return
+	}
+	// No window and nothing else to do: what was waiting to be grouped goes now,
+	// what waits to be tried again is dropped.
+	srv.flushFinished()
+	switch {
+	case !srv.alerts.sending:
+		srv.leave()
+	case !srv.lingering:
+		srv.lingering = true
+		time.AfterFunc(lingerFor, func() {
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			srv.lingering = false
+			if srv.idle() {
+				srv.leave()
+			}
+		})
+	}
+}
+
+// idle reports that no window, session or end to write holds the process.
+func (srv *server) idle() bool {
+	return srv.used && len(srv.clients) == 0 && len(srv.sessions) == 0 && srv.starting == 0 && len(srv.held) == 0
 }
 
 func (srv *server) shutdown() {
@@ -147,6 +188,8 @@ func (srv *server) shutdown() {
 	}
 	srv.mu.Unlock()
 	srv.running.Wait()
+	platform.StopWarnings() // one that hangs would outlive the process
+	srv.writeHeld()
 
 	srv.mu.Lock()
 	for c := range srv.clients {
@@ -213,6 +256,9 @@ func (srv *server) supervise(s *session) {
 	exited := protocol.Msg{Type: protocol.TypeExited, ID: s.id, Code: code, Frame: last}
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
+	if !s.asked.Load() && !srv.closing {
+		srv.alertFinished(s)
+	}
 	delete(srv.sessions, s.id)
 	srv.ended[s.id] = true
 	srv.record(s, "saiu")

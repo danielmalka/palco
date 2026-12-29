@@ -19,12 +19,18 @@ import (
 )
 
 type fake struct {
+	watched []string
 	sent    []protocol.Msg
 	sendErr error
 	closed  bool
 }
 
 func (f *fake) Send(m protocol.Msg) error {
+	// What is looked at goes with every change of screen: kept apart.
+	if m.Type == protocol.TypeWatch {
+		f.watched = append(f.watched, m.Text)
+		return nil
+	}
 	if f.sendErr != nil {
 		return f.sendErr
 	}

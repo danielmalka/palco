@@ -56,6 +56,7 @@ func (srv *server) takeReport(m protocol.Msg) {
 		}
 		return
 	}
+	srv.claudeThread(s, m.Thread, t.used > 0)
 	if s.told == t {
 		return
 	}
@@ -111,6 +112,7 @@ type options struct {
 	tasks       bool // the task tool was turned on
 	claudeTasks bool
 	codexHome   string // of a session of Codex that Palco added options to
+	tracked     bool   // a change of conversation reaches Palco
 }
 
 // launch is what the program of a session is started with, and what to tell the
@@ -138,9 +140,11 @@ func launch(id string, m protocol.Msg) (argv, env []string, o options, warnings 
 	o.tasks = cfg.Tasks
 	if kind == provider.Codex {
 		o.titled = provider.Titled(m.Argv, argv)
+		o.tracked = o.titled
 		o.codexHome = provider.CodexHome(provider.Getenv(m.Env))
 	} else {
-		o.claudeTasks = cfg.Tasks && !slices.Equal(argv, m.Argv)
+		o.tracked = !slices.Equal(argv, m.Argv)
+		o.claudeTasks = cfg.Tasks && o.tracked
 	}
 	return argv, env, o, warnings
 }

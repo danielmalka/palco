@@ -180,9 +180,11 @@ func (m *model) arrive() {
 func (m *model) unasked(do func() tea.Cmd) tea.Cmd {
 	sel, screen, back, front, picked := m.sel, m.screen, m.backID, m.onCLI(), m.row.id
 	m.arrived = false
+	// The session of the command line is the first one, and was asked for.
+	first := sel == "" && m.open != nil
 	cmd := do()
 	m.pickFollow()
-	moved := sel != "" && m.sel != sel || screen == screenNew && m.screen != screen
+	moved := !first && m.sel != sel || screen == screenNew && m.screen != screen
 	// A session the owner asked for is not a change he did not ask for.
 	if !m.arrived && (moved && (front || m.onCLI()) ||
 		m.screen == screenBack && back != "" && m.backID != back ||

@@ -29,7 +29,7 @@ func (srv *server) openAlias(c *client, m protocol.Msg) {
 	// Taken before the goroutine, so that a later cancel reaches it.
 	cancel := srv.pending()
 	go func() {
-		if err := srv.open(c, m, cancel); err != nil {
+		if err := srv.open(c, m, cancel, nil); err != nil {
 			c.fail(m.ID, err.Error())
 		}
 		// The window may have left meanwhile.

@@ -143,7 +143,7 @@ func closeAll(conn *protocol.Conn, sessions []protocol.SessionInfo) (int, error)
 	}
 	// What is still opening would come after, with no window. The confirmation
 	// lists what got there first.
-	if err := conn.Send(protocol.Msg{Type: protocol.TypeCancel}); err != nil {
+	if err := conn.Send(protocol.Msg{Type: protocol.TypeCancel, Code: protocol.Leaving}); err != nil {
 		return 0, err
 	}
 	asked, ended, confirmed := map[string]bool{}, 0, false

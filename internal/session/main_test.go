@@ -96,6 +96,14 @@ func faulty(s terminal.Size) terminal.Emulator {
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "daemon" {
 		NewEmulator = faulty
+		if !marked("slowend") {
+			endDelay = 50 * time.Millisecond
+		}
+		groupWait, needEvery = 400*time.Millisecond, time.Second
+		groupEvery = 1500 * time.Millisecond
+		retryWait, retryFor = 50*time.Millisecond, 2*time.Second
+		lingerFor = 500 * time.Millisecond
+		fakeNotifiers()
 		if err := Run(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

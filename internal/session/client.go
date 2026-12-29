@@ -17,12 +17,15 @@ const (
 // client is one connection. Its writer is the only sender, so a slow screen
 // holds back nothing but itself.
 type client struct {
-	conn    *protocol.Conn
-	out     chan protocol.Msg
-	dirty   chan struct{} // the shown session changed
-	stale   chan struct{} // what a session says of itself changed
-	shown   *session      // guarded by server.mu
-	greeted bool          // used by the reader only
+	conn  *protocol.Conn
+	out   chan protocol.Msg
+	dirty chan struct{} // the shown session changed
+	stale chan struct{} // what a session says of itself changed
+	shown *session      // guarded by server.mu
+	// watching is the session the window says is looked at, empty until it says;
+	// guarded by server.mu.
+	watching string
+	greeted  bool // used by the reader only
 	// The search of the history, guarded by server.mu.
 	searching bool
 	query     *string // asked while one ran

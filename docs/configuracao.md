@@ -14,7 +14,7 @@ Ao abrir `claude`, pelo formulário ou por `palco -- claude`, o Palco acrescenta
 
 A cada chamada, `palco statusline`:
 
-1. envia ao processo do Palco o nome do modelo, o uso do contexto e o nome da sessão. Em disco fica só o nome da sessão, como título no [histórico](#histórico), quando ele aparece ou muda;
+1. envia ao processo do Palco o nome do modelo, o uso do contexto, o nome da sessão e o identificador da conversa. Em disco ficam, no [histórico](#histórico), o nome da sessão, como título, e o identificador da conversa, quando aparecem ou mudam;
 2. executa a sua statusline com a mesma entrada, por `sh -c`, e devolve a saída e o código de saída dela. Depois de 5 segundos ela é encerrada.
 
 A sua statusline é a primeira encontrada em `.claude/settings.local.json` (do repositório git e da pasta), `.claude/settings.json` da pasta e `settings.json` de `~/.claude` (ou de `CLAUDE_CONFIG_DIR`). Num submódulo, ou com `git init --separate-git-dir`, o `settings.local.json` da raiz do repositório não é procurado, só o da pasta: um `.git` que aponta para outro lugar poderia ser forjado. Desses arquivos o Palco só usa a chave `statusLine`. Sem statusline sua, a linha fica vazia; o Claude Code esconde algumas dicas do rodapé quando existe uma statusline.
@@ -42,13 +42,15 @@ Ao abrir `codex`, pelo formulário ou por `palco -- codex`, o Palco acrescenta, 
 - `-c 'tui.terminal_title=["app-name","thread-id","thread-title","task-progress"]'` (sem `task-progress` com `tarefas = false`);
 - `-c 'tools.update_plan.enabled=true'`, com `tarefas` ligada.
 
+Ao [retomar](#retomar-depois-de-reiniciar) uma conversa, o Palco acrescenta no fim `resume <id>` (no Claude Code, `--resume <id>`).
+
 Os seus argumentos seguem iguais e na mesma ordem. O que o seu comando já define com `-c` ou `--config` vale no lugar da opção do Palco, e só ela deixa de ir. O `-c` do Palco substitui, só nessa sessão, o título e `tools.update_plan` dos seus arquivos. O seu `notify` não é tocado: o Palco não passa nenhum, não lê o seu `config.toml` e não recebe o texto da conversa.
 
 O título traz o identificador da conversa, que o Codex corta nos primeiros 29 caracteres. Quando o Codex termina, fica ocioso ou espera por você, o Palco procura em `sessions/`, de `~/.codex` (ou de `CODEX_HOME`), nas pastas do dia da conversa e dos vizinhos, o único arquivo com esse começo, e lê o fim dele (até 1 MiB): modelo, uso do contexto e lista de tarefas. Sem arquivo, ou com mais de um, o card mostra "sem dado". O formato é interno do Codex: se mudar, também "sem dado". O nome das tarefas fica só em memória.
 
 ## Histórico
 
-O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 0600 numa pasta 0700, uma linha de JSON quando a sessão abre, outra quando termina e, no Claude Code, quando o tema muda. Vale a última linha de cada sessão.
+O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 0600 numa pasta 0700, uma linha de JSON (com a pasta inteira e o nome digitado para abrir) quando a sessão abre, outra quando termina e outra quando muda o identificador da conversa ou, no Claude Code, o tema. Vale a última linha de cada sessão.
 
 | Campo | O que é |
 |---|---|
@@ -57,11 +59,42 @@ O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 
 | `project` | nome da pasta, sem o caminho |
 | `title` | o tema da sessão no Claude Code, gravado quando aparece ou muda (mudanças seguidas viram uma linha só) e na linha do fim; nas outras, no shell e na linha do começo, "sem título" |
 | `started`, `ended` | datas, em milissegundos desde 1970 |
-| `result` | `ok` (código 0), `falhou` (outro código) ou `encerrada` (você pediu) |
+| `result` | `ok` (código 0), `falhou` (outro código) ou `encerrada` (você pediu); `interrompida` só aparece na tela, calculada ao ler quando não há linha de fim, e nunca é gravada |
+| `dir` | a pasta inteira em que a sessão abriu |
+| `real` | para onde a pasta levava, só quando era um link |
+| `run` | o nome digitado para abrir (programa ou apelido), sem argumentos. Um programa digitado como caminho vai com o caminho; um nome com espaço não é gravado |
+| `thread` | o identificador da conversa do Claude Code ou do Codex, depois que ela tem resposta |
+| `gen` | quando o processo em segundo plano que abriu a sessão começou |
+| `resumed` | a sessão foi retomada e sai da lista |
 
-Uma sessão sem linha de fim, deixada por um processo que já não existe (o computador desligou, por exemplo), aparece como `interrompida`. Nada de conversa, comando, argumento, variável de ambiente, texto colado, nome de tarefa, frase de aprovação ou saída de tela é gravado. Um título ou um nome de pasta pode, por si, conter algo que você não queria guardar.
+Uma sessão sem linha de fim, deixada por um processo que já não existe (o computador desligou, por exemplo), aparece como `interrompida`. Para isso, o fim de uma CLI que saiu sem você pedir só é gravado 5 segundos depois: se o processo do Palco recebe o sinal de desligar ou morre nesse intervalo, a sessão conta como interrompida. Nada de conversa, comando, argumento, variável de ambiente, texto colado, nome de tarefa, frase de aprovação ou saída de tela é gravado. Um título ou um nome de pasta pode, por si, conter algo que você não queria guardar.
 
 O Palco nunca apaga nem reescreve o arquivo. Para limpar o histórico, apague-o; ele volta a ser criado na próxima sessão. Uma linha quebrada é ignorada. Se o arquivo não puder ser gravado, as sessões seguem e a tela avisa. Um `history.jsonl` que seja link simbólico é recusado. A aba mostra no máximo 500 sessões, as mais novas primeiro, e avisa quando corta; a busca olha o arquivo inteiro e não diferencia maiúsculas nem acentos.
+
+## Retomar depois de reiniciar
+
+Abaixo das sessões vivas, "Segundo plano" mostra **ABERTAS ANTES DE REINICIAR**: as sessões que estavam abertas quando um processo do Palco parou (desligamento, queda ou `kill`) e que você ainda não retomou nem encerrou, as 20 mais recentes. "Encerrar" (ou `ctrl+] x`) tira o item da lista sem abrir nada. A aba Geral mostra quantas são. Nada abre sozinho.
+
+Enter abre o mesmo nome, na mesma pasta: um apelido é lido de novo, e os argumentos digitados à mão (como `--model`) não são repetidos. Com identificador, a conversa volta (`claude --resume <id>`, `codex resume <id>`). Sem identificador, a lista avisa que "a conversa não volta" e um segundo Enter abre uma sessão nova. Isso vale para shell e outros programas, para conversa sem resposta e para sessões sem `dados_extras`. Se a pasta ou o programa não existem mais, a tela diz e o item fica na lista. A lista mostra o fim do caminho da pasta. Se a pasta não é sua, ou passou a levar a outro lugar (um link) desde a sessão, a tela mostra o caminho inteiro (e para onde o link aponta) e pede mais um Enter.
+
+Um item fica na lista nos reinícios seguintes. Se a CLI retomada sai com erro em menos de 10 segundos (conversa recusada), ele volta. Uma sessão encerrada pela tela ou por `palco --encerrar-tudo` não entra na lista. Sem título da CLI, a linha mostra a data e a pasta.
+
+## Avisos fora da janela
+
+O processo em segundo plano avisa, com a janela aberta ou fechada:
+
+- quando uma sessão passa a precisar de você: `projeto: precisa de você`, uma vez por entrada nesse estado, com pelo menos 10 segundos entre dois avisos da mesma sessão (o que cair nesse intervalo sai no fim dele, se ela ainda precisar de você);
+- quando uma sessão que você não está olhando termina uma resposta, ou a CLI sai sem você pedir: `projeto: terminou`. Num shell, só a saída conta. Olhar é ter a janela em foco com a sessão na frente; um terminal que não informa o foco conta como em foco. O término é avisado em uns 2 segundos, junto com os que acontecerem nesse tempo; depois de um aviso de término, o próximo espera completar 10 segundos, e os que acabarem até lá saem juntos (`3 sessões terminaram`), e cada sessão avisa no máximo a cada 10 segundos.
+
+O aviso nunca leva comando nem frase da CLI.
+
+| `notificacao` | No WSL | No Linux |
+|---|---|---|
+| `sistema` (padrão) | notificação do Windows, pelo `powershell.exe`, com o título "Palco"; nada é instalado nem registrado | `notify-send` |
+| `som` | som "asterisco" do Windows | `canberra-gtk-play` ou `paplay` |
+| `nada` | nenhum aviso | nenhum aviso |
+
+`avisar_ao_terminar = false` desliga só o aviso de término. As duas chaves mudam também na aba Configurações e valem a partir do próximo aviso. Um aviso que falha (ou passa de 20 segundos) é tentado de novo por até 2 minutos, enquanto ainda valer; depois o Palco desiste e diz isso na tela uma vez. Sem programa para avisar, ele diz na hora. `palco --encerrar-tudo` e o desligamento não esperam nenhum aviso; sem sessão nem janela, o processo espera no máximo 5 segundos pelo que já está saindo. O modo Não Perturbe do Windows silencia a notificação sem o Palco saber.
 
 ## O arquivo de configuração
 
@@ -71,6 +104,8 @@ O Palco nunca apaga nem reescreve o arquivo. Para limpar o histórico, apague-o;
 dados_extras = true
 tarefas = true
 prefixo = "ctrl+]"
+notificacao = "sistema"
+avisar_ao_terminar = true
 
 [atalhos]
 geral = "g"
@@ -91,6 +126,8 @@ busca = "/"
 | `dados_extras` | o Palco passa opções às CLIs para mostrar modelo, contexto e tarefas | `true` |
 | `tarefas` | liga a ferramenta de tarefas das CLIs; precisa de `dados_extras` | `true` |
 | `prefixo` | tecla antes de todo atalho: `ctrl+` e uma letra (menos `h`, `i`, `j` e `m`, que o terminal pode entregar como Backspace, Tab e Enter), `space`, `\`, `]`, `^` ou `_` | `ctrl+]` |
+| `notificacao` | como avisar fora da janela: `sistema`, `som` ou `nada` ([avisos](#avisos-fora-da-janela)) | `sistema` |
+| `avisar_ao_terminar` | avisar também quando termina uma sessão que você não está olhando | `true` |
 | `geral` | ir para a aba Geral | `g` |
 | `nova` | nova sessão | `n` |
 | `resgatar` | segundo plano | `r` |

@@ -17,7 +17,8 @@ import (
 	"github.com/danielmalka/palco/internal/provider"
 )
 
-var kinds = []provider.Kind{provider.Claude, provider.Codex, provider.OpenCode, provider.Shell, provider.Other}
+var kinds = []provider.Kind{provider.Claude, provider.Codex, provider.OpenCode, provider.Pi, provider.Antigravity,
+	provider.Shell, provider.Other}
 
 // The fields of the new-session form.
 const (
@@ -266,12 +267,36 @@ func (m *model) drawNew(g *grid, x, w, h int) {
 	}
 
 	title("CLI")
-	for i, k := range kinds {
-		name := provider.Name(k)
-		if k == provider.Other {
+	// In a window too low for one CLI per line they share the lines.
+	wrap := h < len(kinds)+len(f.dirs)+17
+	for i, at := 0, x+2; i < len(kinds); i++ {
+		name := provider.Name(kinds[i])
+		if kinds[i] == provider.Other {
 			name = "outro comando"
 		}
-		option(fieldCLI, i == f.kind, provider.Symbol(k)+" "+name, func() { f.kind = i })
+		text := provider.Symbol(kinds[i]) + " " + name
+		if !wrap {
+			option(fieldCLI, i == f.kind, text, func() { f.kind = i })
+			continue
+		}
+		st, radio := fg(colText), "( ) "
+		if i == f.kind {
+			st, radio = bold(colText), "(•) "
+		}
+		n := ansi.StringWidth(radio + text)
+		if at > x+2 && at+n+2 > x+w {
+			at, y = x+2, y+1
+		}
+		if i == f.kind {
+			g.fill(at, y, n+2, 1, colSel)
+			mark(fieldCLI)
+		}
+		g.text(at+1, y, radio+text, st, x+w-at-1)
+		g.click(at, y, n+2, 1, func() { f.field, f.kind = fieldCLI, i })
+		at += n + 3
+		if i == len(kinds)-1 {
+			y++
+		}
 	}
 	if kinds[f.kind] == provider.Other {
 		mark(fieldCommand)

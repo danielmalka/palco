@@ -131,7 +131,7 @@ func (m *model) right(g *grid, x, w, h int) {
 	case m.screen == screenSettings:
 		m.drawSettings(g, x, w, h)
 		return
-	case m.screen == screenOverview && len(m.cards)+len(m.hidden) > 0:
+	case m.screen == screenOverview && len(m.cards)+len(m.hidden)+len(m.past.entries) > 0:
 		m.drawOverview(g, x, w, h)
 		return
 	case c == nil:

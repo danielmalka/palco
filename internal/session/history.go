@@ -2,7 +2,9 @@ package session
 
 import (
 	"cmp"
+	"maps"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/danielmalka/palco/internal/history"
@@ -34,14 +36,30 @@ type historian interface {
 	Search(query string, limit int) ([]history.Entry, error)
 }
 
-// entryOf is the history of s as it starts: the program and the folder by name
-// only.
+// endDelay is how long the end of a program that left on its own waits to be
+// written (ADR-001 3.1): one that the computer ends as it turns off is not ended.
+// A test changes it.
+var endDelay = 5 * time.Second
+
+// maxThreads bounds the lines a program that keeps changing its conversation adds.
+const maxThreads = 50
+
+// entryOf is the history of s as it starts: the program and the project by name,
+// and what opening it again takes.
 func entryOf(s *session) history.Entry {
 	cli := provider.Name(provider.Of(s.program))
 	if provider.Of(s.program) == provider.Other {
 		cli = clip(filepath.Base(s.program), maxProgram)
 	}
-	return history.Entry{ID: s.id, CLI: cli, Project: clip(filepath.Base(s.dir), maxProgram), Title: noTitle, Started: s.started}
+	return history.Entry{ID: s.id, CLI: cli, Project: clip(filepath.Base(s.dir), maxProgram), Title: noTitle, Started: s.started,
+		Dir: s.folder, Real: s.real, Run: s.typed, Thread: s.thread, Gen: s.srv.generation()}
+}
+
+// line is the entry of s as it is now. The caller holds mu.
+func line(s *session) history.Entry {
+	e := s.entry
+	e.Title, e.Thread = title(s), s.thread
+	return e
 }
 
 // keep writes a line of the history and reports whether it could.
@@ -74,14 +92,47 @@ func (srv *server) keepTitle(s *session) {
 	defer s.logging.Unlock()
 	srv.mu.Lock()
 	s.titling = false
-	e := s.entry
-	e.Title = title(s)
+	e := line(s)
 	write := !s.logged && s.titles < maxTitles && e.Title != s.entry.Title
 	if write {
 		s.entry = e
 		s.titles++
 	}
 	srv.mu.Unlock()
+	srv.keepIf(e, write)
+}
+
+// setThread takes id, empty when not known, as the conversation to open s with
+// again, and has it written. The caller holds mu.
+func (srv *server) setThread(s *session, id string) {
+	if id == s.thread || s.threads >= maxThreads {
+		return
+	}
+	// Past the bound no conversation is kept, rather than an old one.
+	if s.threads++; s.threads == maxThreads {
+		id = ""
+	}
+	s.thread = id
+	if srv.history != nil {
+		go srv.keepThread(s)
+	}
+}
+
+func (srv *server) keepThread(s *session) {
+	s.logging.Lock()
+	defer s.logging.Unlock()
+	srv.mu.Lock()
+	e := line(s)
+	write := !s.logged && e.Thread != s.entry.Thread
+	if write {
+		s.entry = e
+	}
+	srv.mu.Unlock()
+	srv.keepIf(e, write)
+}
+
+// keepIf writes a line and warns when it could not.
+func (srv *server) keepIf(e history.Entry, write bool) {
 	if write && !srv.keep(e) {
 		srv.mu.Lock()
 		srv.warn(msgNotKept)
@@ -89,30 +140,80 @@ func (srv *server) keepTitle(s *session) {
 	}
 }
 
-// keepEnd writes how s ended. When the process itself is leaving, a session the
-// owner did not end gets no end: it counts as interrupted.
+// keepEnd writes how s ended. An end the owner did not ask for waits endDelay,
+// and is never written if the process is told to leave meanwhile or has been: the
+// session then counts as interrupted.
 func (srv *server) keepEnd(s *session, code int) bool {
 	asked := s.asked.Load()
-	s.logging.Lock() // no title is written after this
+	s.logging.Lock() // no other line is written after this
 	defer s.logging.Unlock()
 	s.logged = true
 	srv.mu.Lock()
-	closing, e := srv.closing, s.entry
-	e.Title = title(s)
-	changed := e.Title != s.entry.Title
+	closing, e := srv.closing, line(s)
+	changed := e.Title != s.entry.Title || e.Thread != s.entry.Thread
 	srv.mu.Unlock()
+	end := e
+	end.Ended = time.Now().UnixMilli()
 	switch {
 	case asked:
-		e.Result = history.Ended
-	case closing:
-		return !changed || srv.keep(e) // the title that was still to be written
+		end.Result = history.Ended
+		return srv.keep(end)
 	case code == 0:
-		e.Result = history.OK
+		end.Result = history.OK
 	default:
-		e.Result = history.Failed
+		end.Result = history.Failed
 	}
-	e.Ended = time.Now().UnixMilli()
-	return srv.keep(e)
+	// What was still to be written goes now.
+	kept := !changed || srv.keep(e)
+	if !closing {
+		var after func()
+		if from := s.from; from != nil && code != 0 && time.Since(s.opened) < failsWithin {
+			after = func() { srv.restore(*from) }
+		}
+		srv.hold(end, after)
+	}
+	return kept
+}
+
+// hold writes end after endDelay, unless the process is leaving by then, and
+// then runs after, if any. Until then it counts as work to do.
+func (srv *server) hold(end history.Entry, after func()) {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.held == nil {
+		srv.held = map[string]history.Entry{}
+	}
+	srv.held[end.ID] = end
+	time.AfterFunc(endDelay, func() {
+		srv.mu.Lock()
+		closing := srv.closing
+		srv.mu.Unlock()
+		if closing {
+			return
+		}
+		srv.keepIf(end, true)
+		if after != nil {
+			after()
+		}
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		delete(srv.held, end.ID)
+		srv.leaveIfIdle()
+	})
+}
+
+// writeHeld writes the ends that were waiting, when the owner asked the process
+// to leave; told to by a signal, they stay unwritten and count as interrupted.
+func (srv *server) writeHeld() {
+	srv.mu.Lock()
+	var ends []history.Entry
+	if srv.quitting {
+		ends = slices.Collect(maps.Values(srv.held))
+	}
+	srv.mu.Unlock()
+	for _, end := range ends {
+		srv.keep(end)
+	}
 }
 
 // warn tells the screen something of no session in particular. An older screen
@@ -166,12 +267,23 @@ func (srv *server) found(query string) protocol.Msg {
 	case len(entries) > maxHistory:
 		m.Code, entries = cutShort, entries[:maxHistory]
 	}
-	// The file may have been edited: nothing from it goes unclean.
-	clean := func(s string) string { return plain(clip(s, maxTopic)) }
+	srv.mu.Lock()
+	for i, e := range entries {
+		if end, ok := srv.held[e.ID]; ok { // ended, and not written yet
+			entries[i] = end
+		}
+	}
+	srv.mu.Unlock()
 	for _, e := range entries {
-		e.ID, e.CLI, e.Project = clean(e.ID), clean(e.CLI), clean(e.Project)
-		e.Title, e.Result = clean(e.Title), clean(e.Result)
-		m.History = append(m.History, protocol.HistoryEntry(e))
+		m.History = append(m.History, shown(e))
 	}
 	return m
+}
+
+// shown is e as it goes to the screen. The file may have been edited: nothing
+// from it goes unclean.
+func shown(e history.Entry) protocol.HistoryEntry {
+	clean := func(s string) string { return plain(clip(s, maxTopic)) }
+	return protocol.HistoryEntry{ID: clean(e.ID), CLI: clean(e.CLI), Project: clean(e.Project), Title: clean(e.Title),
+		Started: e.Started, Ended: e.Ended, Result: clean(e.Result)}
 }

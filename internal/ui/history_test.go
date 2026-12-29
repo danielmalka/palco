@@ -52,7 +52,7 @@ func TestHistoryScreen(t *testing.T) {
 	if got := queries(f.take()); m.screen != screenHistory || len(got) != 1 || got[0] != "" {
 		t.Fatalf("screen %d asked %q", m.screen, got)
 	}
-	wants(t, m, "lendo…", "Guardado em ~/.palco: só título, projeto, CLI, datas e resultado.")
+	wants(t, m, "lendo…", "Em ~/.palco se guarda título, projeto, CLI, datas, resultado, pasta,", "nome digitado e identificador da conversa; nada do que foi conversado.")
 	m.from(protocol.Msg{Type: protocol.TypeHistory, History: threeDays})
 	wants(t, m, "HOJE", "ONTEM", "SEXTA, 25/12", "14:20", "▣ estudio-pipa", "tela de login", "✓ feito", "⠿ rodando",
 		"✗ falhou", "■ encerrada", "! interrompida", "htop · sem título", "aperte / ou clique aqui para buscar")
@@ -226,7 +226,7 @@ func TestSettingsSmallAndBadFile(t *testing.T) {
 	for range optionRows - 1 {
 		press(m, tea.KeyDown, 0)
 	}
-	wants(t, m, "❯ tarefas das CLIs", "↑ mais acima")
+	wants(t, m, "❯ avisar também quando terminar", "↑ mais acima")
 	press(m, tea.KeyEnter, 0)
 	wants(t, m, "✗ config.toml inválido na linha 1")
 	if got, _ := os.ReadFile(path); string(got) != "prefixo = \n" || len(f.sent) != 0 {

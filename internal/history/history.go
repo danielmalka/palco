@@ -1,6 +1,6 @@
-// Package history keeps one JSON line per start and end of a session, in a file
-// that is only ever added to. No argument, environment or conversation text is
-// in it.
+// Package history keeps one JSON line per start, change and end of a session, in
+// a file that is only ever added to. No argument, environment or conversation
+// text is in it.
 package history
 
 import (
@@ -41,6 +41,13 @@ type Entry struct {
 	Started int64  `json:"started"` // Unix time in milliseconds
 	Ended   int64  `json:"ended,omitempty"`
 	Result  string `json:"result,omitempty"`
+	// What opening the session again takes. Lines of an older version have none.
+	Dir     string `json:"dir,omitempty"`    // the whole folder
+	Real    string `json:"real,omitempty"`   // where Dir led, when it was through a link
+	Run     string `json:"run,omitempty"`    // the program or alias typed, without arguments
+	Thread  string `json:"thread,omitempty"` // the conversation of the CLI
+	Gen     int64  `json:"gen,omitempty"`    // when the background process started, in milliseconds
+	Resumed bool   `json:"resumed,omitempty"`
 }
 
 // Log is the history file, written by the background process only.
@@ -95,9 +102,8 @@ func (l *Log) Append(e Entry) (err error) {
 	return err
 }
 
-// Search is the sessions whose title, project or CLI contains query, without
-// telling cases apart, newest first and at most limit of them.
-func (l *Log) Search(query string, limit int) ([]Entry, error) {
+// latest is the last line of every session.
+func (l *Log) latest() (map[string]Entry, error) {
 	f, err := platform.OpenOwned(l.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -120,11 +126,42 @@ func (l *Log) Search(query string, limit int) ([]Entry, error) {
 		}
 		long = false
 		if errors.Is(err, io.EOF) {
-			break
+			return last, nil
 		}
 		if err != nil {
 			return nil, err
 		}
+	}
+}
+
+// Pending is what was open when a process before the one of gen stopped, and was
+// neither opened again nor dismissed: the newest first, at most limit, only the
+// entries usable accepts.
+func (l *Log) Pending(gen int64, limit int, usable func(Entry) bool) ([]Entry, error) {
+	last, err := l.latest()
+	if err != nil {
+		return nil, err
+	}
+	var found []Entry
+	for _, e := range last {
+		if (e.Result == "" || e.Result == Interrupted) && !e.Resumed && e.Gen > 0 && e.Gen != gen && usable(e) {
+			found = append(found, e)
+		}
+	}
+	slices.SortFunc(found, newest)
+	return found[:min(len(found), limit)], nil
+}
+
+func newest(a, b Entry) int {
+	return cmp.Or(cmp.Compare(b.Started, a.Started), cmp.Compare(a.ID, b.ID))
+}
+
+// Search is the sessions whose title, project or CLI contains query, without
+// telling cases apart, newest first and at most limit of them.
+func (l *Log) Search(query string, limit int) ([]Entry, error) {
+	last, err := l.latest()
+	if err != nil || last == nil {
+		return nil, err
 	}
 
 	query = fold(query)
@@ -141,9 +178,7 @@ func (l *Log) Search(query string, limit int) ([]Entry, error) {
 		}
 	}
 	l.mu.Unlock()
-	slices.SortFunc(found, func(a, b Entry) int {
-		return cmp.Or(cmp.Compare(b.Started, a.Started), cmp.Compare(a.ID, b.ID))
-	})
+	slices.SortFunc(found, newest)
 	return found[:min(len(found), max(0, limit))], nil
 }
 

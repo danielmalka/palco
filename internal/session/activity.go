@@ -8,6 +8,12 @@ import (
 	"github.com/danielmalka/palco/internal/provider"
 )
 
+// needsYou is the event of a session that waits for the owner.
+const needsYou = "precisa de você"
+
+// finished is the event of a session that ended an answer.
+const finished = "terminou"
+
 // maxActivity is how many events are kept, in memory only.
 const maxActivity = 50
 
@@ -19,9 +25,9 @@ func happened(from, to string) string {
 	case to == "working" && from != "blocked":
 		return "começou"
 	case to == "blocked":
-		return "precisa de você"
+		return needsYou
 	case to == "done":
-		return "terminou"
+		return finished
 	}
 	return ""
 }

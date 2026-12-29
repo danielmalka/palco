@@ -75,12 +75,31 @@ var taken = map[string]string{
 	"ctrl+w": "apagar palavra", "ctrl+y": "colar no shell", "ctrl+z": "suspender",
 }
 
+// How the owner is warned that a session needs him.
+const (
+	NoticeSystem = "sistema"
+	NoticeSound  = "som"
+	NoticeNone   = "nada"
+)
+
+// Notices are the values of "notificacao", the default first, with how the
+// screen names them.
+var Notices = []struct{ ID, Label string }{
+	{NoticeSystem, "notificação do sistema"},
+	{NoticeSound, "só um som"},
+	{NoticeNone, "nada"},
+}
+
 // Config is the settings in effect.
 type Config struct {
 	// Extras lets Palco pass options to the CLIs it opens, to receive data.
 	Extras bool
 	// Tasks turns the task tool of those CLIs on; it needs Extras.
 	Tasks bool
+	// Notice is one of Notices.
+	Notice string
+	// NoticeDone warns also when a session not looked at finishes.
+	NoticeDone bool
 	// Prefix is "ctrl+<key>"; Keys has the key of every Action.
 	Prefix string
 	Keys   map[string]string
@@ -88,7 +107,7 @@ type Config struct {
 
 // Defaults are the settings without a file.
 func Defaults() Config {
-	c := Config{Extras: true, Tasks: true, Prefix: defaultPrefix, Keys: map[string]string{}}
+	c := Config{Extras: true, Tasks: true, Notice: NoticeSystem, NoticeDone: true, Prefix: defaultPrefix, Keys: map[string]string{}}
 	for _, a := range Actions {
 		c.Keys[a.ID] = a.Key
 	}
@@ -162,8 +181,8 @@ func parse(doc map[string]any) (Config, []string) {
 		warnings = append(warnings, "config.toml: "+name+" ignorado, valem os padrões dessa chave")
 	}
 	// In a fixed order, so that the warnings keep theirs.
-	for i, dst := range []*bool{&c.Extras, &c.Tasks} {
-		name := []string{"dados_extras", "tarefas"}[i]
+	for i, dst := range []*bool{&c.Extras, &c.Tasks, &c.NoticeDone} {
+		name := []string{"dados_extras", "tarefas", "avisar_ao_terminar"}[i]
 		if v, ok := doc[name]; ok {
 			if b, ok := v.(bool); ok {
 				*dst = b
@@ -178,6 +197,14 @@ func parse(doc map[string]any) (Config, []string) {
 			c.Prefix = s
 		} else {
 			ignore("prefixo")
+		}
+	}
+	if v, ok := doc["notificacao"]; ok {
+		s, _ := v.(string)
+		if slices.ContainsFunc(Notices, func(n struct{ ID, Label string }) bool { return n.ID == s }) {
+			c.Notice = s
+		} else {
+			ignore("notificacao")
 		}
 	}
 	if v, ok := doc["atalhos"]; ok {
@@ -280,6 +307,8 @@ func Save(path string, c Config) error {
 	diff("", "dados_extras", now.Extras, c.Extras)
 	diff("", "tarefas", now.Tasks, c.Tasks)
 	diff("", "prefixo", now.Prefix, c.Prefix)
+	diff("", "notificacao", now.Notice, c.Notice)
+	diff("", "avisar_ao_terminar", now.NoticeDone, c.NoticeDone)
 	for _, a := range Actions {
 		diff("atalhos", a.ID, now.Keys[a.ID], c.Keys[a.ID])
 	}
