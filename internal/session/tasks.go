@@ -145,6 +145,7 @@ func (srv *server) follow(s *session, thread string) {
 		return
 	}
 	s.tasks.other(thread)
+	s.asks.set(nil)
 	s.told = told{}
 	// The one kept is of the conversation left; readCodex tells the new one.
 	if !strings.HasPrefix(s.thread, strings.TrimSuffix(thread, "...")) {
@@ -182,8 +183,21 @@ func (srv *server) readCodex(s *session) {
 		// Looked for every time: another file of the same start may have come.
 		file := codexsession.Find(s.options.codexHome, thread)
 		data, err := codexsession.Read(file)
+		var pending []protocol.Request
+		for _, r := range data.Pending {
+			pending = append(pending, Asked(r))
+		}
 		srv.mu.Lock()
 		if thread == s.tasks.thread {
+			// Only what a session that waits left unanswered is asked of the owner.
+			if s.report.State != "blocked" {
+				s.asks.set(nil)
+			} else {
+				for i := range pending {
+					pending[i].At = time.Now().UnixMilli()
+				}
+				s.asks.set(pending)
+			}
 			var t told
 			if err == nil {
 				// The model is told at the start of an answer, which a long one

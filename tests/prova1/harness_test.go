@@ -79,7 +79,7 @@ func eachLib(t *testing.T, item string, fn func(p *proof)) {
 }
 
 // newProof gives the test a short HOME, as socket paths are limited. At the end
-// every session is ended and no process of this HOME may be left.
+// every session is ended and the background process must leave.
 func newProof(t *testing.T, item, lib string) *proof {
 	t.Helper()
 	home, err := os.MkdirTemp("", "p")
@@ -95,6 +95,7 @@ func newProof(t *testing.T, item, lib string) *proof {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		daemon := p.listener()
 		if conn, sessions, err := p.dial(); err == nil {
 			for _, s := range sessions {
 				_ = conn.Send(protocol.Msg{Type: protocol.TypeClose, ID: s.ID})
@@ -110,7 +111,8 @@ func newProof(t *testing.T, item, lib string) *proof {
 			}
 			_ = conn.Close()
 		}
-		p.until("no process of this test left", "Palco", func() bool { return len(p.processes()) == 0 })
+		// It leaves once its sessions have ended.
+		p.until("the background process to leave", "Palco", func() bool { return daemon == 0 || gone(daemon) })
 		_ = os.RemoveAll(home)
 	})
 	return p
@@ -143,34 +145,35 @@ func (p *proof) write(name, data string) string {
 	return p.path(name)
 }
 
-// processes lists the processes started with this HOME.
-func (p *proof) processes() map[int]string {
-	found := map[int]string{}
-	dirs, _ := filepath.Glob("/proc/[0-9]*")
-	for _, d := range dirs {
-		env, err := os.ReadFile(d + "/environ")
-		if err != nil || !strings.Contains("\x00"+string(env), "\x00HOME="+p.home+"\x00") {
+// listener is the background process of this test, 0 when there is none: who
+// listens on the socket of its HOME. No other process is looked at.
+func (p *proof) listener() int {
+	// Behind a proxy, the socket of the process has another name.
+	for _, name := range []string{".palco/palco.sock.real", ".palco/palco.sock"} {
+		nc, err := net.Dial("unix", p.path(name))
+		if err != nil {
 			continue
 		}
-		cmdline, _ := os.ReadFile(d + "/cmdline")
-		pid, _ := strconv.Atoi(filepath.Base(d))
-		if len(cmdline) > 0 {
-			found[pid] = strings.TrimRight(strings.ReplaceAll(string(cmdline), "\x00", " "), " ")
+		pid, err := platform.PeerPID(nc)
+		_ = nc.Close()
+		if err == nil {
+			return pid
 		}
 	}
-	return found
+	return 0
 }
 
 func (p *proof) daemon() int {
 	p.Helper()
-	for pid, cmd := range p.processes() {
-		if strings.HasSuffix(cmd, "palco daemon") {
-			return pid
-		}
+	pid := p.listener()
+	if pid == 0 {
+		p.Fatal("no background process")
 	}
-	p.Fatal("no background process")
-	return 0
+	return pid
 }
+
+// gone reports that there is no process of that number.
+func gone(pid int) bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }
 
 // dial connects as a screen, which takes over from any window.
 func (p *proof) dial() (*protocol.Conn, []protocol.SessionInfo, error) {

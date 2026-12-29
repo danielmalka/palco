@@ -88,6 +88,9 @@ func (m *model) act(k tea.Key) tea.Cmd {
 	case m.screen == screenOverview:
 		m.overviewKey(k)
 		return nil
+	case m.screen == screenApproval:
+		m.approvalKey(k)
+		return nil
 	case m.screen == screenHistory:
 		m.historyKey(k)
 		return nil
@@ -171,6 +174,8 @@ func (m *model) wheel(d int) {
 	switch m.screen {
 	case screenOverview:
 		m.pickStep(d)
+	case screenApproval:
+		m.approvalScroll(d)
 	case screenHistory:
 		m.historyScroll(d)
 	case screenSettings:

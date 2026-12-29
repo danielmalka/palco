@@ -225,10 +225,7 @@ func TestReconectarProcessoEPermissoes(t *testing.T) {
 		if err := syscall.Kill(p.daemon(), syscall.SIGKILL); err != nil {
 			p.Fatal(err)
 		}
-		p.until("the program to end with the background process", "Palco", func() bool {
-			_, alive := p.processes()[program]
-			return !alive
-		})
+		p.until("the program to end with the background process", "Palco", func() bool { return gone(program) })
 	})
 }
 

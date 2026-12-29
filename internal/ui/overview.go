@@ -101,7 +101,7 @@ func (m *model) overviewKey(k tea.Key) {
 	case tea.KeyEnter:
 		if m.row.id != "" {
 			m.closed = true // the repeats of this Enter are not for the program
-			m.goTo(m.row.id)
+			m.openRow(m.row)
 		}
 	}
 }
@@ -183,7 +183,7 @@ func (m *model) chosenRow(g *grid, k mark, x, y, w int) {
 		g.fill(x+1, y, w-2, 1, colSel)
 		g.text(x, y, "❯", bold(colBlue), 1) // a mark besides the color
 	}
-	g.click(x, y, w, 1, func() { m.clicked(func() { m.goTo(k.id) }) })
+	g.click(x, y, w, 1, func() { m.clicked(func() { m.openRow(k) }) })
 }
 
 func (m *model) drawWaiting(g *grid, c *card, x, y, w int) {

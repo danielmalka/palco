@@ -156,6 +156,10 @@ type SessionInfo struct {
 	Done  int    `json:"done,omitempty"`
 	Total int    `json:"total,omitempty"`
 	Tasks []Task `json:"tasks,omitempty"`
+	// Requests is how many wait for the owner, and Asked grows each time they
+	// change. Their content comes with TypeRequest.
+	Requests int `json:"requests,omitempty"`
+	Asked    int `json:"asked,omitempty"`
 }
 
 // Task is one of the tasks of a session.
@@ -209,6 +213,11 @@ type Msg struct {
 	// Confirmed, in resume, is that the owner saw the folder and wants it.
 	Confirmed bool        `json:"confirmed,omitempty"`
 	Change    *TaskChange `json:"change,omitempty"`
+
+	Request  *Request  `json:"request,omitempty"`  // in asked
+	Answered string    `json:"answered,omitempty"` // in asked, a Request.Key
+	Requests []Request `json:"requests,omitempty"` // in request
+	More     int       `json:"more,omitempty"`     // in request, those not sent
 
 	Sessions []SessionInfo   `json:"sessions,omitempty"`
 	Frame    *terminal.Frame `json:"frame,omitempty"`    // in exited, the last one

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -256,4 +257,41 @@ func TestFooterSaysWhatIsKept(t *testing.T) {
 	m, _ := window(t, 80, 24)
 	prefixed(m, 'h')
 	wants(t, m, "Em ~/.palco se guarda título, projeto, CLI, datas, resultado, pasta,", "nome digitado e identificador da conversa; nada do que foi conversado.")
+}
+
+// One with no title that did not open keeps the date and the folder, which are
+// what tell it apart.
+func TestPastFailedKeepsWhenAndWhere(t *testing.T) {
+	entry := protocol.HistoryEntry{ID: "u", CLI: "Claude Code", Project: "um-projeto-de-nome-bem-comprido-mesmo", Title: "sem título",
+		Dir: "/home/x/trabalho/um-projeto-de-nome-bem-comprido-mesmo", Started: time.Date(2026, 12, 27, 9, 5, 0, 0, time.Local).UnixMilli(), Resumable: true}
+	for _, w := range []int{80, 140} {
+		m, _ := window(t, w, 40)
+		m.from(protocol.Msg{Type: protocol.TypeSessions, Past: []protocol.HistoryEntry{entry}})
+		m.openOverview()
+		prefixed(m, 'r')
+		press(m, tea.KeyEnter, 0)
+		m.from(protocol.Msg{Type: protocol.TypeError, ID: "u", Text: "comando \"claude\" não encontrado no PATH, e o shell não respondeu ao procurar o apelido"})
+		wants(t, m, "✗ comando", "27/12 09:05 em ", "comprido-mesmo")
+	}
+}
+
+// The count of what is out of view names only the sides that have some.
+func TestBackgroundCountsNoZero(t *testing.T) {
+	var past []protocol.HistoryEntry
+	for i := range 12 {
+		past = append(past, protocol.HistoryEntry{ID: fmt.Sprint("p", i), CLI: "shell", Project: fmt.Sprint("proj", i), Title: "t", Resumable: true})
+	}
+	m, _ := window(t, 100, 24)
+	m.from(protocol.Msg{Type: protocol.TypeSessions, Past: past})
+	prefixed(m, 'r')
+	wants(t, m, "↓ mais")
+	lacks(t, m, "mais 0 ", "↑ mais")
+	for range past {
+		press(m, tea.KeyDown, 0)
+		lacks(t, m, "mais 0 ")
+	}
+	press(m, tea.KeyUp, 0)
+	for range len(past) - 2 {
+		press(m, tea.KeyDown, 0)
+	}
 }

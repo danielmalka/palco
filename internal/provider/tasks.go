@@ -43,6 +43,10 @@ func ParseTaskHook(input []byte) (c TaskChange, ok bool) {
 	}
 	_ = json.Unmarshal(in.Response, &out)
 	c.Session = in.Session
+	// A tool that failed or was denied changed no task.
+	if in.Event == "PostToolUseFailure" || in.Event == "PermissionDenied" {
+		return c, false
+	}
 	if in.Event == "SessionStart" {
 		c.Source = in.Source
 		return c, c.Source != "" && c.Session != ""

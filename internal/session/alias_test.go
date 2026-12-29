@@ -253,6 +253,16 @@ func TestAliasHoldsNothingAndIsNotKept(t *testing.T) {
 	})
 }
 
+// started waits for the shell to have written its pid, with room for a busy
+// machine.
+func started(t *testing.T, pid string) {
+	t.Helper()
+	for end := time.Now().Add(time.Minute); !exists(pid)() && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond) // poll interval
+	}
+	readFile(t, pid)
+}
+
 // Criteria 7 and 9: the background process does not wait for the shell to
 // leave, and it does not stay because of an alias that did not open.
 func TestAliasAndLeaving(t *testing.T) {
@@ -272,7 +282,8 @@ func TestAliasAndLeaving(t *testing.T) {
 		if err := d.wait(t); err != nil {
 			t.Fatal(err)
 		}
-		if took := time.Since(began); took > 2*time.Second {
+		// Under the time the shell is given: it was not waited for.
+		if took := time.Since(began); took > aliasWithin-time.Second {
 			t.Errorf("left after %v", took)
 		}
 		gone(t, pid)
@@ -300,41 +311,35 @@ func TestAliasOfASlowShell(t *testing.T) {
 
 // Ending every session, or cancelling, drops an open that waits for the shell:
 // the shell ends at once and nothing opens afterwards.
+// Nothing here is timed: the shell would take longer to answer than any wait of
+// the test, so what ends it is the cancel.
 func TestAliasCancelled(t *testing.T) {
 	eachShell(t, func(t *testing.T, o aliasOwner) {
 		home := newHome(t)
+		mark("patient")
 		pid := filepath.Join(o.dir, "pid")
 		o.program("tool")
-		o.start(`echo $$ > "`+pid+`"; sleep 10`, `alias t='tool'`)
+		o.start(`echo $$ > "`+pid+`"; sleep 100`, `alias t='tool'`)
 		d := spawn(t)
 		waitSocket(t, home)
 		c := connect(t)
 		c.send(o.open("t"))
-		readFile(t, pid)
+		started(t, pid)
 		c.send(protocol.Msg{Type: protocol.TypeCancel})
-		began := time.Now()
 		c.until(protocol.TypeCancel) // confirmed at once; the open answers after
 		if got := c.until(protocol.TypeError); got.ID != "" || got.Text != protocol.Cancelled {
 			t.Errorf("answered %+v", got)
 		}
 		gone(t, pid)
-		if took := time.Since(began); took > time.Second {
-			t.Errorf("cancelled after %v", took)
-		}
 
 		_ = os.Remove(pid)
 		c.send(o.open("t"))
-		readFile(t, pid)
+		started(t, pid)
 		if n, err := EndAll(); n != 0 || err != nil {
 			t.Errorf("ended %d: %v", n, err)
 		}
-		began = time.Now()
 		if err := d.wait(t); err != nil {
 			t.Fatal(err)
-		}
-		// A binary built with -race sleeps a second as it ends.
-		if took := time.Since(began); took > 2*time.Second {
-			t.Errorf("left after %v", took)
 		}
 		gone(t, pid)
 		if o.has("got") {

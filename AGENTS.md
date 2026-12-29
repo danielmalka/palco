@@ -1,6 +1,6 @@
 # palco
 
-Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase atual: prova 1 concluída; em construção, a janela com os cards e a prova 2.
+Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase atual: primeira entrega construída; em uso pelo dono por duas semanas antes de fechar o PRD; melhorias entram por issue.
 
 ## Decisões do dono
 
@@ -45,6 +45,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-28: o dono não testa cada etapa. O que depende dele se junta em um pedido por entrega; os testes automáticos cobrem o resto.
 - 2026-12-28: o quadro do projeto fica no Vikunja, projeto "Palco" dentro de "Dev", e precisa ficar em dia: mover o cartão quando o trabalho começa, espera o dono ou termina, e comentar o resultado e o link da PR. Achar o projeto pelo nome, sem gravar id.
 - 2026-12-29: o Vikunja pode citar issues do GitHub; issue, PR e commit não citam o Vikunja. O que fica para o futuro vira issue, com um cartão no Backlog apontando para ela.
+- 2026-12-29: outras CLIs entram com o tempo. O que é próprio de cada CLI fica em `internal/provider` (e na leitura dos arquivos dela), separado das telas; a CLI nova é provada de verdade antes do código, como na prova 2.
 - Repositório privado no início.
 
 ## Dev Harness

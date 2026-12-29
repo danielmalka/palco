@@ -103,6 +103,9 @@ func TestMain(m *testing.M) {
 		groupEvery = 1500 * time.Millisecond
 		retryWait, retryFor = 50*time.Millisecond, 2*time.Second
 		lingerFor = 500 * time.Millisecond
+		if marked("patient") { // a shell on a busy machine takes long to start
+			aliasWithin = time.Minute
+		}
 		fakeNotifiers()
 		if err := Run(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

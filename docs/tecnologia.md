@@ -45,7 +45,7 @@ As duas bibliotecas não mostram overline.
 
 ## Processo em segundo plano
 - Um único processo guarda todas as sessões e o emulador de cada uma. A janela recebe quadros prontos, em JSON por linha, pelo socket Unix `~/.palco/palco.sock`, acessível só ao dono. Código em `internal/session` e `internal/protocol`.
-- Pseudoterminal: [`creack/pty`](https://github.com/creack/pty) v1.1.24, isolada em `internal/platform` porque Windows é futuro declarado: ela devolve ["não suportado" no Windows](https://github.com/creack/pty/blob/v1.1.24/start_windows.go). Alternativa para esse dia: [`charmbracelet/x/xpty`](https://github.com/charmbracelet/x/blob/xpty/v0.1.4/xpty/xpty.go) v0.1.4, que usa a `creack/pty` no Unix e o ConPTY no Windows; ainda é v0.
+- Pseudoterminal: código próprio em `internal/platform/open.go`, só Linux. A `creack/pty`, escolha inicial, saiu em 2026-12-28 e não volta: ver [ADR-002](adr/ADR-002-biblioteca-de-emulacao.md), seção 8. Para o Windows, no futuro: [`charmbracelet/x/xpty`](https://github.com/charmbracelet/x/blob/xpty/v0.1.4/xpty/xpty.go) v0.1.4 usa o ConPTY, mas no Unix depende da `creack/pty`, então só serviria para o lado do Windows; ainda é v0.
 - O histórico de rolagem é de 4.000 linhas por sessão, para limitar a memória.
 
 ## Prova 2: de onde vem cada dado (2026-12-28)
@@ -139,3 +139,11 @@ Um processo solto (`setsid`, sem terminal, só com `HOME` e `LANG` no ambiente, 
 - `detachedEnv` não mudou. O aviso aponta `WSL_INTEROP` para `/run/WSL/1_interop`, o socket do init da distribuição, que não depende do terminal de nenhuma janela.
 - A primeira chamada sem `WSL_INTEROP` falhou uma vez (`UtilAcceptVsock: accept4 failed 110`) e as nove seguintes passaram. Por isso o Palco tenta uma segunda vez quando o comando falha.
 - Não provado: fechar de fato a janela do Windows Terminal que iniciou o processo, o som, e o caminho do Linux (`notify-send` e tocadores não existem nesta máquina).
+
+## Avisos no WSL (2026-12-28)
+
+**Como o aviso sai** (`internal/platform/notify.go`): o processo chama o PowerShell por caminho absoluto, com um script fixo. O texto vai pela entrada padrão, então nenhum nome de projeto é lido como código. `WSL_INTEROP` aponta para `/run/WSL/1_interop`, quando existe.
+
+**Provado:** a notificação foi entregue com o terminal de origem fechado. A ponte com o Windows pode falhar: por isso o Palco repete a chamada na hora e, se ainda falhar, tenta de novo, com intervalos crescentes, por até 2 minutos (`internal/session/notify.go`), enquanto o aviso ainda fizer sentido.
+
+**Não provado:** o som e o caminho do Linux com `notify-send`.

@@ -170,7 +170,15 @@ func (m *model) drawBack(g *grid, x, w, h int) {
 		y += 3
 	}
 	if rest := n - shown; rest > 0 {
-		g.text(x+2, y-1, fmt.Sprintf("↑ mais %d acima · ↓ mais %d abaixo", first, rest-first), bold(colAmber), w-2)
+		// Only the sides that have some.
+		var out []string
+		if first > 0 {
+			out = append(out, fmt.Sprintf("↑ mais %d acima", first))
+		}
+		if below := rest - first; below > 0 {
+			out = append(out, fmt.Sprintf("↓ mais %d abaixo", below))
+		}
+		g.text(x+2, y-1, strings.Join(out, " · "), bold(colAmber), w-2)
 	}
 	y++
 	if e, past := m.pastAt(sel); past {

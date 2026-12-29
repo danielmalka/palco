@@ -164,7 +164,8 @@ func TestPlanOfOtherForms(t *testing.T) {
 		`tools.update_plan({plan:[{step:"a`:                                     nil,
 	} {
 		at := strings.Index(input, "(")
-		if got := plan(literal(input[at+1:])); !slices.Equal(got, want) {
+		args, _ := literal(input[at+1:])
+		if got := plan(args); !slices.Equal(got, want) {
 			t.Errorf("%q: %+v", input, got)
 		}
 	}

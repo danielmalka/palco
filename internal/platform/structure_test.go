@@ -88,3 +88,29 @@ func forbidden(file *ast.File, platform, opener bool) (all []found) {
 	})
 	return all
 }
+
+// The environment of another process holds its secrets: no code reads it, tests
+// included, which would read that of the Palco of the owner too.
+func TestNothingReadsAnEnvironmentOfAProcess(t *testing.T) {
+	secret := "/" + "environ"
+	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		set := token.NewFileSet()
+		file, err := parser.ParseFile(set, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, secret) {
+				t.Errorf("%s: %s reads the environment of a process", set.Position(lit.Pos()), lit.Value)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

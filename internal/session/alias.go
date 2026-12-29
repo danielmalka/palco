@@ -13,8 +13,9 @@ import (
 	"github.com/danielmalka/palco/internal/provider"
 )
 
-// aliasWithin bounds how long the shell has to say what an alias is.
-const aliasWithin = 10 * time.Second
+// aliasWithin bounds how long the shell has to say what an alias is. A test
+// changes it.
+var aliasWithin = 10 * time.Second
 
 // needsAlias reports whether the program asked for may be an alias.
 func needsAlias(m protocol.Msg) bool {
