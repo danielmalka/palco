@@ -50,8 +50,11 @@ func typeText(m *model, s string) {
 	}
 }
 
+// One instant for all of them: the list then goes by id.
+var twoHoursAgo = time.Now().Add(-2 * time.Hour).UnixMilli()
+
 func background(id, dir string) protocol.SessionInfo {
-	s := info(id, "codex", dir, time.Now().Add(-2*time.Hour).UnixMilli())
+	s := info(id, "codex", dir, twoHoursAgo)
 	s.Background = true
 	return s
 }

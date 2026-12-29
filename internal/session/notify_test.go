@@ -373,6 +373,7 @@ func TestStaleNoticeIsNotSentAgain(t *testing.T) {
 	home := newHome(t)
 	fakeWarnings(t, home)
 	writeScript(t, filepath.Join(home, "notify"), `#!/bin/sh
+case "$*" in *sentinel*) : > "$HOME/drained"; exit 0 ;; esac
 echo >> "$HOME/tried"
 [ -e "$HOME/up" ] || exit 1
 echo sent >> "$HOME/warned"
@@ -385,6 +386,13 @@ printf '\033]7501;state=working\033\\'; cat`))
 	readFile(t, filepath.Join(home, "tried"))
 	touch(t, filepath.Join(home, "go"))
 	c.state(id, func(s protocol.SessionInfo) bool { return s.State == "working" })
+	// An attempt decided while it waited may still be on its way. Warnings are
+	// given one at a time and in order: once that of another session is given,
+	// none is, and the ones to come see it working.
+	sentinel := filepath.Join(home, "sentinel")
+	mustMkdir(t, sentinel)
+	c.start(request(sentinel, `printf '\033]7501;state=blocked\033\\'; cat`))
+	waitFor(t, "the queue", exists(filepath.Join(home, "drained")))
 	touch(t, filepath.Join(home, "up"))
 	if got := warnings(t, filepath.Join(home, "warned")); got != "" {
 		t.Errorf("warned %q", got)

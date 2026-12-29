@@ -20,7 +20,7 @@ const (
 	screenApproval
 )
 
-func (m *model) narrow() bool { return m.width < narrowBelow }
+func (m *model) narrow() bool { return m.narrowFor(m.split) }
 
 func (m *model) side() int {
 	if m.narrow() {
@@ -35,5 +35,5 @@ func (m *model) left() int { return m.side() + 1 }
 // onCLI reports that the program's area is what is in front: only then do keys,
 // pastes and the mouse reach the program.
 func (m *model) onCLI() bool {
-	return m.screen == screenSession && m.confirm == nil && !m.help && m.current() != nil
+	return m.screen == screenSession && m.confirm == nil && !m.help && m.splitting == nil && m.current() != nil
 }

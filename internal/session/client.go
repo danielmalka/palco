@@ -19,9 +19,9 @@ const (
 type client struct {
 	conn  *protocol.Conn
 	out   chan protocol.Msg
-	dirty chan struct{} // the shown session changed
+	dirty chan struct{} // a session in view changed
 	stale chan struct{} // what a session says of itself changed
-	shown *session      // guarded by server.mu
+	shown []pane        // in view, the one of ID first; guarded by server.mu
 	// watching is the session the window says is looked at, empty until it says;
 	// guarded by server.mu.
 	watching string
@@ -74,8 +74,9 @@ func (c *client) relist() {
 	}
 }
 
-// write sends queued messages and, each frameEvery, at most one frame and one
-// list of what changed by itself. Both are taken when it can be sent, so it is always the newest one.
+// write sends queued messages and, each frameEvery, at most one frame of
+// each session in view and one list of what changed by itself. All are taken when
+// they can be sent, so they are always the newest.
 func (c *client) write(srv *server) {
 	defer func() { _ = c.conn.Close() }()
 	var due <-chan time.Time
@@ -101,7 +102,7 @@ func (c *client) write(srv *server) {
 					return
 				}
 			}
-			if c.sendFrame(srv) != nil {
+			if c.sendFrames(srv) != nil {
 				return
 			}
 		case m := <-c.out:
@@ -138,23 +139,4 @@ func (c *client) sendList(srv *server) bool {
 		}
 	}
 	return !current || c.send(list) == nil
-}
-
-// sendFrame sends the frame of the shown session, if any.
-func (c *client) sendFrame(srv *server) error {
-	srv.mu.Lock()
-	s := c.shown
-	srv.mu.Unlock()
-	if s == nil {
-		return nil
-	}
-	frame, ok := s.frame()
-	if !ok {
-		return nil
-	}
-	err := c.conn.Send(protocol.Msg{Type: protocol.TypeFrame, ID: s.id, Frame: &frame})
-	if errors.Is(err, protocol.ErrTooLarge) {
-		return c.conn.Send(protocol.Msg{Type: protocol.TypeError, ID: s.id, Text: "frame too large to send"})
-	}
-	return err
 }

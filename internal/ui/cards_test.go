@@ -97,7 +97,7 @@ func TestCards(t *testing.T) {
 	for y, want := range map[int]string{
 		0:  "  Geral   Sessão   Segundo plano   Histórico   Configurações",
 		1:  strings.Repeat("─", 105),
-		2:  " ✻ modelo: sem dado  loja-aurora  ? sem dado",
+		2:  fmt.Sprintf("%-96s%s", " ✻ modelo: sem dado  loja-aurora  ? sem dado", "Dividir"),
 		3:  strings.Repeat("─", 105),
 		39: "",
 	} {

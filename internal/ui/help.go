@@ -26,7 +26,7 @@ func (m *model) shortcuts() [][2]string {
 		row(id)
 	}
 	list = append(list, [2]string{m.set.Prefix + " 1-9", "ir para a sessão"})
-	for _, id := range []string{"fechar", "sair", "ajuda"} {
+	for _, id := range []string{"dividir", "painel", "aumentar", "diminuir", "desfazer", "fechar", "sair", "ajuda"} {
 		row(id)
 	}
 	return append(list,

@@ -24,4 +24,6 @@ Uma entrada por padrão que é ruído. Cada entrada diz "ignore este padrão nes
 
 Globs de caminho no estilo `.gitignore`. Um pull request que toca um caminho que casa para antes do merge, e o dono decide. Deixe a lista vazia para não ter parada. Cada entrada é um glob entre crases; o texto depois dele é o motivo, não faz parte do glob.
 
-- `src/payments/**`
+- `internal/platform/open.go`: abre o pseudoterminal; um erro aqui pode alcançar o terminal de outro programa.
+- `internal/protocol/`: contrato entre a janela e o processo em segundo plano, que podem ser de versões diferentes.
+- `.github/`: o CI que libera o merge.

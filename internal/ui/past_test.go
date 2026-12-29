@@ -246,7 +246,7 @@ func TestWatchedUnderADialogAndAfterReconnecting(t *testing.T) {
 	}
 	m.lost()
 	again := &fake{}
-	m.Update(reconnected{conn: again, sessions: []protocol.SessionInfo{{ID: "S", Program: "sh"}}})
+	m.Update(reconnected{conn: again, reply: protocol.Msg{Sessions: []protocol.SessionInfo{{ID: "S", Program: "sh"}}}})
 	if got := strings.Join(again.watched, ","); got != "S" {
 		t.Errorf("after reconnecting: %q", got)
 	}

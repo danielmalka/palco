@@ -89,7 +89,7 @@ Um item fica na lista nos reinícios seguintes. Se a CLI retomada sai com erro e
 O processo em segundo plano avisa, com a janela aberta ou fechada:
 
 - quando uma sessão passa a precisar de você: `projeto: precisa de você`, uma vez por entrada nesse estado, com pelo menos 10 segundos entre dois avisos da mesma sessão (o que cair nesse intervalo sai no fim dele, se ela ainda precisar de você);
-- quando uma sessão que você não está olhando termina uma resposta, ou a CLI sai sem você pedir: `projeto: terminou`. Num shell, só a saída conta. Olhar é ter a janela em foco com a sessão na frente; um terminal que não informa o foco conta como em foco. O término é avisado em uns 2 segundos, junto com os que acontecerem nesse tempo; depois de um aviso de término, o próximo espera completar 10 segundos, e os que acabarem até lá saem juntos (`3 sessões terminaram`), e cada sessão avisa no máximo a cada 10 segundos.
+- quando uma sessão que você não está olhando termina uma resposta, ou a CLI sai sem você pedir: `projeto: terminou`. Num shell, só a saída conta. Olhar é ter a janela em foco com a sessão na frente (com a tela dividida, qualquer uma das duas à vista); um terminal que não informa o foco conta como em foco. O término é avisado em uns 2 segundos, junto com os que acontecerem nesse tempo; depois de um aviso de término, o próximo espera completar 10 segundos, e os que acabarem até lá saem juntos (`3 sessões terminaram`), e cada sessão avisa no máximo a cada 10 segundos.
 
 O aviso nunca leva comando nem frase da CLI.
 
@@ -124,6 +124,11 @@ fechar = "x"
 ajuda = "?"
 sair = "q"
 busca = "/"
+dividir = "d"
+desfazer = "u"
+painel = "o"
+aumentar = "+"
+diminuir = "-"
 ```
 
 | Chave | O que é | Padrão |
@@ -144,6 +149,11 @@ busca = "/"
 | `ajuda` | mostrar os atalhos | `?` |
 | `sair` | sair sem encerrar nada | `q` |
 | `busca` | buscar no histórico, sem o prefixo | `/` |
+| `dividir` | dividir a tela em dois painéis | `d` |
+| `desfazer` | desfazer a divisão, sem encerrar nenhuma sessão | `u` |
+| `painel` | ir ao outro painel | `o` |
+| `aumentar` | aumentar o painel em foco | `+` |
+| `diminuir` | diminuir o painel em foco | `-` |
 
 Cada atalho é uma tecla que escreve um caractere; maiúscula é diferente de minúscula. De `1` a `9` é fixo: escolhem a sessão.
 

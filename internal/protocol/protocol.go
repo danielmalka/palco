@@ -24,10 +24,20 @@ const Version = 2
 // MaxMessage is the largest line, without its newline, that is sent or read.
 const MaxMessage = 8 << 20
 
+// MaxPanes is how many sessions a show can put in view, and MaxLayout the bytes
+// of its Layout.
+const (
+	MaxPanes  = 4
+	MaxLayout = 1024
+)
+
 // Messages a screen sends.
 const (
-	TypeHello  = "hello"
-	TypeOpen   = "open"
+	TypeHello = "hello"
+	TypeOpen  = "open"
+	// TypeShow puts in view the session of ID and those of Beside, and no other.
+	// An error with its ID means that nothing changed. One of Beside that is not
+	// live gets an error with its own ID, and the others are shown.
 	TypeShow   = "show"
 	TypeKey    = "key"
 	TypePaste  = "paste"
@@ -179,6 +189,13 @@ type TaskChange struct {
 	Source string `json:"source,omitempty"`
 }
 
+// Pane is a session in view and the size it is shown at.
+type Pane struct {
+	ID   string `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+}
+
 // Msg is any message; Type says which fields are meaningful. Unknown fields are
 // ignored, so fields can be added.
 type Msg struct {
@@ -193,6 +210,14 @@ type Msg struct {
 	Rows int      `json:"rows,omitempty"`
 	Fg   string   `json:"fg,omitempty"` // #rrggbb, empty when not informed
 	Bg   string   `json:"bg,omitempty"`
+
+	Beside []Pane `json:"beside,omitempty"` // in show, the sessions besides ID
+	// Layout is how the window arranges them, kept in memory and never read by
+	// the background process: in show, empty to forget it; in sessions, the last.
+	Layout string `json:"layout,omitempty"`
+	// Panes, in sessions, is how many can be in view, 0 in a process that shows
+	// one only.
+	Panes int `json:"panes,omitempty"`
 
 	Key     *terminal.Key   `json:"key,omitempty"`
 	Mouse   *terminal.Mouse `json:"mouse,omitempty"`

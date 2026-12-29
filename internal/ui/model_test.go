@@ -215,7 +215,7 @@ func TestDragOverTheBar(t *testing.T) {
 	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
 	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: left})
 	next := &fake{}
-	m.Update(reconnected{conn: next, sessions: []protocol.SessionInfo{{ID: "S"}}})
+	m.Update(reconnected{conn: next, reply: protocol.Msg{Sessions: []protocol.SessionInfo{{ID: "S"}}}})
 	f = next
 	at(ev(terminal.MouseRelease, 6, 2))
 	m.Update(tea.MouseMotionMsg{X: 42, Y: 6, Button: left})
@@ -404,8 +404,8 @@ func TestReconnect(t *testing.T) {
 	}
 
 	next := &fake{}
-	m.connect = func() (Link, []protocol.SessionInfo, error) {
-		return next, []protocol.SessionInfo{{ID: "S"}}, nil
+	m.connect = func() (Link, protocol.Msg, error) {
+		return next, protocol.Msg{Sessions: []protocol.SessionInfo{{ID: "S"}}}, nil
 	}
 	_, cmd = m.Update(retry{})
 	m.Update(cmd())
@@ -419,7 +419,7 @@ func TestReconnect(t *testing.T) {
 
 	other := &fake{}
 	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
-	_, cmd = m.Update(reconnected{conn: other, sessions: []protocol.SessionInfo{{ID: "T"}}})
+	_, cmd = m.Update(reconnected{conn: other, reply: protocol.Msg{Sessions: []protocol.SessionInfo{{ID: "T"}}}})
 	if got := other.take(); quits(cmd) || m.sel != "T" || len(got) != 1 || got[0].ID != "T" ||
 		!strings.Contains(m.View().Content, msgGone) {
 		t.Fatalf("with another session: %q, sent %+v", m.sel, got)
@@ -447,7 +447,7 @@ func TestReconnectNeverOpensAgain(t *testing.T) {
 	m.open = nil
 	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
 	next := &fake{}
-	m.Update(reconnected{conn: next, sessions: []protocol.SessionInfo{{ID: "S"}}})
+	m.Update(reconnected{conn: next, reply: protocol.Msg{Sessions: []protocol.SessionInfo{{ID: "S"}}}})
 	if got := types(next.sent); slices.Contains(got, protocol.TypeOpen) {
 		t.Errorf("sent %v", got)
 	}

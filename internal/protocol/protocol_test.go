@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bufio"
 	"errors"
 	"net"
 	"strings"
@@ -54,5 +55,23 @@ func TestCursorShapeCrossesTheWire(t *testing.T) {
 	m, err := NewConn(b).Recv()
 	if err != nil || m.Frame == nil || m.Frame.CursorShape != want.CursorShape || !m.Frame.CursorSteady {
 		t.Fatalf("got %+v, %v", m.Frame, err)
+	}
+}
+
+// The names on the wire are a contract: a process outlives the window that
+// started it, so the two may be of different versions.
+func TestPanesOnTheWire(t *testing.T) {
+	for want, m := range map[string]Msg{
+		`{"type":"show","id":"A","cols":60,"rows":35}`: {Type: TypeShow, ID: "A", Cols: 60, Rows: 35},
+		`{"type":"show","id":"A","cols":60,"rows":35,"beside":[{"id":"B","cols":59,"rows":34}],"layout":"x"}`: {
+			Type: TypeShow, ID: "A", Cols: 60, Rows: 35, Beside: []Pane{{ID: "B", Cols: 59, Rows: 34}}, Layout: "x"},
+		`{"type":"sessions","protocol":2,"layout":"x","panes":4}`: {
+			Type: TypeSessions, Protocol: Version, Layout: "x", Panes: MaxPanes},
+	} {
+		raw, c := pipe(t)
+		go func() { _ = c.Send(m) }()
+		if got, err := bufio.NewReader(raw).ReadString('\n'); err != nil || got != want+"\n" {
+			t.Errorf("got %q, %v, want %q", got, err, want)
+		}
 	}
 }

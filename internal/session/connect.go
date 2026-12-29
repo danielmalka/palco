@@ -41,16 +41,16 @@ func socketPath(dir string) string { return filepath.Join(dir, "palco.sock") }
 var ErrNotRunning = errors.New("no background process")
 
 // Connect returns a connection to the background process, already past hello,
-// and the live sessions, starting "palco daemon" when none is running. A process
+// and its reply, starting "palco daemon" when none is running. A process
 // of another protocol is left as it is, with a *protocol.VersionError.
-func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
+func Connect() (*protocol.Conn, protocol.Msg, error) {
 	dir, err := stateDir()
 	if err != nil {
-		return nil, nil, err
+		return nil, protocol.Msg{}, err
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return nil, nil, err
+		return nil, protocol.Msg{}, err
 	}
 	var spawned time.Time
 	for end := time.Now().Add(connectWait); ; time.Sleep(dialEvery) {
@@ -58,12 +58,12 @@ func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
 		if err == nil {
 			if reply.Protocol != protocol.Version {
 				_ = conn.Close()
-				return nil, nil, &protocol.VersionError{Running: reply.Protocol}
+				return nil, protocol.Msg{}, &protocol.VersionError{Running: reply.Protocol}
 			}
-			return conn, reply.Sessions, nil
+			return conn, reply, nil
 		}
 		if final || time.Now().After(end) {
-			return nil, nil, fmt.Errorf("connect to the background process: %w", err)
+			return nil, protocol.Msg{}, fmt.Errorf("connect to the background process: %w", err)
 		}
 		if time.Since(spawned) < spawnEvery {
 			continue
@@ -71,10 +71,10 @@ func Connect() (*protocol.Conn, []protocol.SessionInfo, error) {
 		spawned = time.Now()
 		report, err := platform.StartDetached(self, "daemon")
 		if err != nil {
-			return nil, nil, fmt.Errorf("start the background process: %w", err)
+			return nil, protocol.Msg{}, fmt.Errorf("start the background process: %w", err)
 		}
 		if report != "" {
-			return nil, nil, fmt.Errorf("start the background process: %s", report)
+			return nil, protocol.Msg{}, fmt.Errorf("start the background process: %s", report)
 		}
 	}
 }

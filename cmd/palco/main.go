@@ -89,12 +89,12 @@ func screen(args []string, out io.Writer) error {
 	if dash {
 		cfg.Open = &protocol.Msg{Type: protocol.TypeOpen, Argv: argv, Dir: dir, Env: cfg.Env}
 	}
-	conn, sessions, err := connect()
+	conn, reply, err := connect()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	cfg.Conn, cfg.Sessions = conn, sessions
+	cfg.Conn, cfg.Sessions, cfg.Panes, cfg.Layout = conn, reply.Sessions, reply.Panes, reply.Layout
 	cfg.Hangup = platform.Hangup()
 	farewell, err := ui.Run(cfg)
 	if farewell != "" {
@@ -132,10 +132,10 @@ func endAll(out io.Writer) error {
 	return err
 }
 
-func connect() (ui.Link, []protocol.SessionInfo, error) {
-	conn, sessions, err := session.Connect()
+func connect() (ui.Link, protocol.Msg, error) {
+	conn, reply, err := session.Connect()
 	if err != nil {
-		return nil, nil, err
+		return nil, protocol.Msg{}, err
 	}
-	return conn, sessions, nil
+	return conn, reply, nil
 }

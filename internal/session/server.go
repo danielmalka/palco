@@ -47,6 +47,7 @@ type server struct {
 	starting  int              // opens in flight
 	started   int64            // of the last session opened
 	activity  []protocol.Event // the last ones, in memory only
+	layout    string           // of the last show, in memory only
 
 	gen      int64                    // when this process started, in milliseconds
 	past     []history.Entry          // open before the last stop, not opened again
@@ -227,15 +228,6 @@ func (srv *server) serve(c *client) {
 	}
 }
 
-// changed asks for a frame if s is the one shown.
-func (srv *server) changed(s *session) {
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	if srv.screen != nil && srv.screen.shown == s {
-		srv.screen.redraw()
-	}
-}
-
 // report sends an error about a session to the screen.
 func (srv *server) report(id, text string) {
 	srv.mu.Lock()
@@ -263,9 +255,7 @@ func (srv *server) supervise(s *session) {
 	srv.ended[s.id] = true
 	srv.record(s, "saiu")
 	if srv.screen != nil {
-		if srv.screen.shown == s {
-			srv.screen.shown = nil
-		}
+		srv.screen.hide(s)
 		srv.screen.push(exited)
 	}
 	if !kept {

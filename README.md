@@ -23,7 +23,7 @@ Os arquivos de controle ficam em `~/.palco`.
 
 ## Avisos
 
-O Palco manda uma notificação quando uma sessão precisa de você, ou termina sem você estar olhando, também com a janela fechada; som, nada ou só "precisa de você" se escolhem na aba Configurações ([detalhes](docs/configuracao.md#avisos-fora-da-janela)).
+O Palco manda uma notificação quando uma sessão precisa de você, ou termina sem você estar olhando, também com a janela fechada; som, nada ou só "precisa de você" se escolhem na aba Configurações ([detalhes](docs/configuracao.md#avisos-fora-da-janela)). Com a tela dividida, as duas sessões à vista contam como olhando.
 
 ## Apelidos do shell
 
@@ -35,13 +35,27 @@ O Palco não roda apelido com `;`, `|`, `&&`, `$`, redirecionamento, curinga ou 
 
 O Palco guarda até 100 sessões abertas, contando as de segundo plano.
 
+## Dividir a tela
+
+A tela mostra duas sessões, lado a lado ou uma em cima da outra.
+
+- **Dividir:** o botão `Dividir`, na ponta direita do cabeçalho da sessão, ou `ctrl+] d`. Escolha a direção do painel novo (direita, esquerda, em cima ou embaixo) com as setas e Enter, ou com um clique; Esc cancela.
+- **O que entra no painel:** depois da direção abre "nova sessão", com a pasta da sessão atual já marcada. Para pôr ali uma sessão já aberta, clique no card dela ou use `ctrl+] 1-9`. A tela só se divide quando a sessão chega; Esc ou uma falha não mudam nada. A mesma sessão não fica nos dois painéis.
+- **Foco:** só um painel recebe o que você digita. Ele tem o cursor, o nome em destaque e o sinal `❯`. Vá ao outro com `ctrl+] o` ou um clique.
+- **Tamanho:** `ctrl+] +` e `ctrl+] -` aumentam e diminuem o painel em foco; também dá para arrastar a divisória com o mouse (as CLIs redesenham quando você solta). Cada painel fica entre 20% e 80%.
+- **Outra sessão:** escolher uma sessão que não está à vista troca a do painel em foco. Anterior e próxima pulam a do outro painel.
+- **Fechar:** fechar ou mandar ao segundo plano a sessão de um painel deixa a outra na tela inteira. Uma sessão que termina sozinha continua no painel até você fechar o card.
+- **Desfazer:** o botão `Desfazer` ou `ctrl+] u` volta a uma sessão na tela e mantém as duas abertas.
+- **Tela estreita:** lado a lado pede 60 colunas por painel: a partir de 128 colunas de janela (abaixo de 156 a barra vira ícones para caber). Em janela menor, como 80 colunas, só há em cima e embaixo, e uma divisão lado a lado é desenhada assim até caber de novo. Sem 5 linhas por painel, só o painel em foco aparece.
+- **Ao reabrir:** fechar a janela e abrir de novo traz a divisão. Depois de reiniciar o computador, não.
+
 ## Atualizar
 
-Ao trocar de versão, as sessões antigas continuam vivas no processo da versão antiga. Para encerrá-las e passar a usar a nova, rode `palco --encerrar-tudo`.
+Ao trocar de versão, as sessões antigas continuam vivas no processo da versão antiga. Para encerrá-las e passar a usar a nova, rode `palco --encerrar-tudo`. Isso vale para dividir a tela: enquanto o processo antigo estiver rodando, o Palco só avisa que ele é antigo, e nada é encerrado sozinho.
 
 ## Atalhos
 
-O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sessão, o resto vai para a CLI, menos por um instante (300 ms) quando a sessão da frente muda sem você pedir, para uma tecla não cair na sessão errada.
+O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sessão, o resto vai para a CLI, menos por um instante (300 ms) quando a sessão da frente muda sem você pedir, para uma tecla não cair na sessão errada. Quando a área do programa em foco muda de lugar ou de tamanho sem isso (o outro painel sumiu ou a janela foi redimensionada), só os cliques param por 300 ms.
 
 | Atalho | O que faz |
 |---|---|
@@ -53,6 +67,11 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 | `ctrl+] k` | sessão anterior |
 | `ctrl+] j` | próxima sessão |
 | `ctrl+] 1-9` | ir para a sessão de 1 a 9 |
+| `ctrl+] d` | dividir a tela |
+| `ctrl+] o` | ir ao outro painel |
+| `ctrl+] +` | aumentar o painel em foco |
+| `ctrl+] -` | diminuir o painel em foco |
+| `ctrl+] u` | desfazer a divisão |
 | `ctrl+] x` | fechar a sessão, nas abas Sessão e Segundo plano |
 | `ctrl+] q` | sair sem encerrar nada |
 | `ctrl+] ?` | mostrar os atalhos |
@@ -60,6 +79,8 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 | `/` | buscar no histórico, sem prefixo |
 
 Nas telas do próprio Palco, setas, Enter, Esc e a tecla de busca funcionam sem o prefixo. O mouse escolhe cards, botões e linhas, e a roda rola a barra e as abas Geral, Histórico e Configurações.
+
+Com a tela dividida, o mouse só chega ao programa do painel em foco: o primeiro clique no outro painel muda o foco e não é repassado (os cliques seguintes passam depois de 600 ms), e a roda e o movimento fora do foco são ignorados.
 
 ### Como trocar
 

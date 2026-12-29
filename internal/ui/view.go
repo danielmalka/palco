@@ -29,6 +29,7 @@ func (m *model) View() tea.View {
 	h := max(0, min(m.height, maxSide+areaTop+1))
 	g := m.chrome(w, h)
 	c := m.current()
+	views := m.views()
 	// The program's lines go as they came, beside the chrome.
 	raw := m.onCLI() && w > left
 	lines := make([]string, h)
@@ -37,23 +38,16 @@ func (m *model) View() tea.View {
 			lines[y] = g.row(y, w)
 			continue
 		}
-		var line string
-		if i := y - areaTop; i < len(c.frame.Lines) {
-			line = c.frame.Lines[i]
-		}
-		// A frame of a larger size may still be the last one.
-		if ansi.StringWidth(line) > w-left {
-			line = ansi.Truncate(line, w-left, "")
-		}
-		lines[y] = g.row(y, left) + line
+		lines[y] = m.compose(g, views, y, w)
 	}
 	v.Content = strings.Join(lines, "\n")
 
 	if !m.onCLI() || c.exited || m.down || !c.frame.CursorVisible {
 		return v
 	}
-	x, y := left+c.frame.CursorX, areaTop+c.frame.CursorY
-	if x < m.width && y < m.height-1 {
+	a := views[0].area
+	x, y := a.x+c.frame.CursorX, a.y+c.frame.CursorY
+	if x < min(a.x+a.w, m.width) && y < min(a.y+a.h, m.height-1) {
 		v.Cursor = tea.NewCursor(x, y)
 		v.Cursor.Blink = !c.frame.CursorSteady
 		switch c.frame.CursorShape {
@@ -86,6 +80,8 @@ func (m *model) chrome(w, h int) *grid {
 		m.drawConfirm(g)
 	case m.help:
 		m.drawHelp(g)
+	case m.splitting != nil:
+		m.drawDivide(g)
 	}
 	return g
 }
@@ -141,22 +137,43 @@ func (m *model) right(g *grid, x, w, h int) {
 		m.drawEmpty(g, x, w)
 		return
 	}
-	end := x + w
-	at = g.text(x+1, 2, provider.Symbol(c.kind())+" ", bold(providerColor(c.kind())), end-x-1)
-	at = g.text(at, 2, c.model(), bold(colText), end-at) + 2
-	at = g.text(at, 2, c.project(), fg(colCyan), end-at) + 2
+	// The button takes its place first, and the header what is left.
+	label, do := "Dividir", m.divide
+	if m.split.on() {
+		label, do = "Desfazer", m.undivide
+	}
+	button := x + w - ansi.StringWidth(label) - 3
+	views := m.views()
+	m.headers(g, views, w, h, button-1)
+	g.button(button, 2, label, uv.Style{Fg: colText, Bg: colSel, Attrs: uv.AttrBold}, do)
+	g.text(x, 3, rule, fg(colDim), w)
+	if len(views) == 2 && views[0].area.y == views[1].area.y {
+		g.text(max(views[0].area.x, views[1].area.x)-1, 3, "┼", fg(colDim), 1)
+	}
+	// Under a dialog or the shortcuts the programs are drawn with the rest.
+	if !m.onCLI() {
+		for _, v := range views {
+			pane, a := m.card(v.id), v.area
+			if pane == nil {
+				continue
+			}
+			for i, line := range pane.frame.Lines[:min(len(pane.frame.Lines), max(0, min(a.h, h-1-a.y)))] {
+				uv.NewStyledString(line).Draw(g.buf, uv.Rect(a.x, a.y+i, a.w, 1))
+			}
+		}
+	}
+}
+
+// header is what a session says of itself, from x up to end.
+func (m *model) header(g *grid, c *card, name uv.Style, x, y, end int) {
+	at := g.text(x, y, provider.Symbol(c.kind())+" ", bold(providerColor(c.kind())), end-x)
+	at = g.text(at, y, c.model(), name, end-at) + 2
+	at = g.text(at, y, c.project(), fg(colCyan), end-at) + 2
 	symbol, word, color := c.state()
-	at = g.text(at, 2, symbol+" "+strings.ToLower(word), fg(color), end-at) + 2
+	at = g.text(at, y, symbol+" "+strings.ToLower(word), fg(color), end-at) + 2
 	// Whole or not at all: a cut percentage would read as another one.
 	if percent, bar, _, ok := c.context(); ok && at+17 <= end {
-		g.text(at, 2, fmt.Sprintf("%s %d%%", bar, percent), fg(colDim), end-at)
-	}
-	g.text(x, 3, rule, fg(colDim), w)
-	// Under a dialog or the shortcuts the program is drawn with the rest.
-	if !m.onCLI() {
-		for i, line := range c.frame.Lines[:min(len(c.frame.Lines), max(0, h-1-areaTop))] {
-			uv.NewStyledString(line).Draw(g.buf, uv.Rect(x, areaTop+i, w, 1))
-		}
+		g.text(at, y, fmt.Sprintf("%s %d%%", bar, percent), fg(colDim), end-at)
 	}
 }
 
