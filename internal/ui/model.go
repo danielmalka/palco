@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image/color"
@@ -353,6 +354,11 @@ func (m *model) tellWatched() {
 	if m.screen == screenSession && m.confirm == nil && !m.help && m.splitting == nil && !m.blurred {
 		id = m.sel
 	}
+	// An ended one alone in view: the process may still have the one of before as
+	// shown, and would take it for looked at.
+	if !slices.ContainsFunc(m.views(), func(v view) bool { c := m.card(v.id); return c != nil && !c.exited }) {
+		id = ""
+	}
 	// Not while a command is being opened: an error of an older process would
 	// then be taken for one of the open.
 	if m.attached && !m.down && m.open == nil && id != m.watched {
@@ -427,7 +433,7 @@ func (m *model) receive(in incoming) tea.Cmd {
 	case msg.Type == protocol.TypeError && msg.ID != "" && msg.ID == m.past.sending:
 		m.refused(msg.Text)
 	case msg.Type == protocol.TypeOpened && m.open != nil:
-		m.sel = m.openOver // the command takes its pane, as any session chosen
+		m.sel = cmp.Or(m.sel, m.openOver) // the command takes the focused pane, as any session chosen
 		m.opened(msg.ID, m.open)
 		m.open = nil
 	case msg.Type == protocol.TypeOpened && m.asked != nil && m.away:

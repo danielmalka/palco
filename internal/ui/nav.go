@@ -121,8 +121,9 @@ func (m *model) choose(id string) {
 	if id == m.sel {
 		return
 	}
-	m.releaseHeld() // to the one being left
-	if i := slices.Index(m.split.ids[:], m.sel); m.split.on() && i >= 0 && id != "" && !m.split.has(id) {
+	m.releaseHeld()                 // to the one being left
+	at := cmp.Or(m.sel, m.openOver) // nothing is in front before the command opens
+	if i := slices.Index(m.split.ids[:], at); m.split.on() && i >= 0 && id != "" && !m.split.has(id) {
 		m.split.ids[i] = id
 	}
 	m.sel, m.notice = id, ""

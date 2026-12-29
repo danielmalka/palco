@@ -261,7 +261,17 @@ func (m *model) drawIcon(g *grid, c *card, y int) {
 		used = fmt.Sprintf("%d%%", percent)
 	}
 	g.text(1, y+1, used, fg(colDim), 4)
-	g.click(0, y, railWidth, 2, func() { m.visit(id) })
+	g.click(0, y, railWidth, 2, func() { m.visitCard(id) })
+}
+
+// visitCard is a click on a card. When it moves the program's area, as by
+// dividing the screen, a second click would fall on what was not there.
+func (m *model) visitCard(id string) {
+	was := m.views()[0].area
+	m.visit(id)
+	if m.views()[0].area != was {
+		m.pauseClicks(doubleClick)
+	}
 }
 
 func (m *model) drawCard(g *grid, c *card, y int) {
@@ -310,6 +320,6 @@ func (m *model) drawCard(g *grid, c *card, y int) {
 		count := fmt.Sprintf("%d/%d", c.Done, c.Total)
 		g.text(cardWidth-1-len(count), y+h-2, count, fg(colDim), len(count))
 	}
-	g.click(1, y, cardWidth, h, func() { m.visit(id) })
+	g.click(1, y, cardWidth, h, func() { m.visitCard(id) })
 	g.click(cardWidth-2, line, 3, 1, func() { m.closeCard(id) })
 }

@@ -119,10 +119,9 @@ func (m *model) viewsOf(s split, id string) []view {
 		if h < paneRows {
 			return []view{whole}
 		}
-		usable := min(m.width-x, 2*maxSide) - 1 // the divider
+		usable := min(m.width-x, maxSide) - 1 // the divider
 		first := s.first(usable, paneCols)
 		for i, at := range [2]rect{{x, areaTop, first, h}, {x + first + 1, areaTop, usable - first, h}} {
-			at.w = min(at.w, maxSide)
 			views[i] = view{s.ids[i], at, rect{at.x, 2, at.w, 1}}
 		}
 	} else {
