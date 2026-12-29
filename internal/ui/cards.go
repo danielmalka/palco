@@ -267,6 +267,10 @@ func (m *model) drawIcon(g *grid, c *card, y int) {
 // visitCard is a click on a card. When it moves the program's area, as by
 // dividing the screen, a second click would fall on what was not there.
 func (m *model) visitCard(id string) {
+	// The second click of a double one may fall on the icon of another.
+	if now().Before(m.clickUntil) {
+		return
+	}
 	was := m.views()[0].area
 	m.visit(id)
 	if m.views()[0].area != was {

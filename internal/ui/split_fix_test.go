@@ -20,13 +20,23 @@ func TestDoubleClickOnCardThatDivides(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		key   int
+		x     int
 		after []string // of a click later on the same cell
 		focus string
-	}{{"right", 0, nil, "S"}, {"left", 1, []string{"mouse U"}, "U"}} {
+	}{
+		{"right", 0, 20, nil, "S"}, {"left", 1, 20, []string{"mouse U"}, "U"},
+		// Left of the rail, where the same line may be the icon of another.
+		{"rail", 0, 3, nil, "W"},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			pass := clock(t)
 			f := &fake{}
-			m := newModel(Config{Conn: f, Sessions: trio, Panes: 4})
+			// Enough of them for the rail to have an icon on the line clicked.
+			sessions := slices.Clone(trio)
+			for _, id := range []string{"V", "W", "X", "Y", "Z"} {
+				sessions = append(sessions, protocol.SessionInfo{ID: id, Program: "sh", Dir: "/", Started: -int64(id[0])})
+			}
+			m := newModel(Config{Conn: f, Sessions: sessions, Panes: 4})
 			m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 			m.Update(colorsTimedOut{})
 			m.visit("S")
@@ -37,13 +47,13 @@ func TestDoubleClickOnCardThatDivides(t *testing.T) {
 			for i, row := range rowsOf(m) {
 				side := ansi.Cut(row, 0, sideWidth)
 				if at := strings.Index(side, "zeta"); at >= 0 {
-					x, y = 20, i // over the card, and past the rail
+					x, y = c.x, i // over the card
 					break
 				}
 			}
 			f.take()
 			click(m, x, y)
-			if !m.split.has("U") || !m.narrow() || m.sel != "U" || x < m.left() {
+			if !m.split.has("U") || !m.narrow() || m.sel != "U" {
 				t.Fatalf("divided %v, focus %s, at %d,%d", m.split.ids, m.sel, x, y)
 			}
 			pass(100 * ms)
