@@ -2,17 +2,15 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
-# A new commit cancels the previous run of the same pull request. Each commit on
-# main has its own group, so those runs are never cancelled or dropped.
+# Pull requests only, to spare minutes. A new commit cancels the previous run of
+# the same pull request.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 # One job, no matrix: the repository is private and free minutes are limited.
 jobs:

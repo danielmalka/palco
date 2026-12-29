@@ -40,11 +40,19 @@ const (
 	// TypePeek asks for the last lines of the session of ID; the reply has them
 	// in Text, as plain text separated by newlines.
 	TypePeek = "peek"
+	// TypeCancel drops the opens still waiting for something, such as the shell
+	// being asked for an alias. Each is answered with the error Cancelled. The
+	// process confirms with a message of this type that lists the sessions, after
+	// which none of those dropped is listed.
+	TypeCancel = "cancel"
 )
 
+// Cancelled is the text of the error of an open that was dropped.
+const Cancelled = "abertura cancelada"
+
 // TypeReport is sent by a program inside the session of ID, about itself, in
-// Model, Used, Window, Percent and Topic. It needs no hello and gets no reply, and does
-// not replace the screen.
+// Model, Used, Window, Percent and Topic, or with a Change of its tasks. It needs
+// no hello and gets no reply, and does not replace the screen.
 const TypeReport = "report"
 
 // Messages the background process sends.
@@ -117,6 +125,28 @@ type SessionInfo struct {
 	// Note is what a blocked program says it waits for, cleaned and short. It
 	// is shown and never recorded.
 	Note string `json:"note,omitempty"`
+	// Total is 0 when the program told of no tasks. Tasks may be empty with a
+	// Total, when only the count is known. Their titles are never recorded.
+	Done  int    `json:"done,omitempty"`
+	Total int    `json:"total,omitempty"`
+	Tasks []Task `json:"tasks,omitempty"`
+}
+
+// Task is one of the tasks of a session.
+type Task struct {
+	Title string `json:"title"`
+	Done  bool   `json:"done,omitempty"`
+}
+
+// TaskChange is one task a program reports to have created or changed.
+type TaskChange struct {
+	ID      string `json:"id,omitempty"` // empty when it cannot be matched
+	Title   string `json:"title,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Created bool   `json:"created,omitempty"`
+	// Source is how a conversation started, such as "clear"; then nothing else
+	// is told.
+	Source string `json:"source,omitempty"`
 }
 
 // Msg is any message; Type says which fields are meaningful. Unknown fields are
@@ -148,6 +178,9 @@ type Msg struct {
 	Window  int    `json:"window,omitempty"`
 	Percent int    `json:"percent,omitempty"`
 	Topic   string `json:"topic,omitempty"`
+	// Thread identifies the conversation of the program.
+	Thread string      `json:"thread,omitempty"`
+	Change *TaskChange `json:"change,omitempty"`
 
 	Sessions []SessionInfo   `json:"sessions,omitempty"`
 	Frame    *terminal.Frame `json:"frame,omitempty"`    // in exited, the last one

@@ -41,6 +41,19 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadTasks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if c, _ := Load(path); !c.Tasks {
+		t.Error("tasks are on by default")
+	}
+	if err := os.WriteFile(path, []byte("tarefas = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, warnings := Load(path); c.Tasks || !c.Extras || warnings != nil {
+		t.Errorf("%+v %q", c, warnings)
+	}
+}
+
 // A fault of the decoder ends neither the process nor its sessions.
 func TestLoadSurvivesAPanic(t *testing.T) {
 	old := decode

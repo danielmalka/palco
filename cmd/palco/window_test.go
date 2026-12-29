@@ -61,6 +61,8 @@ func startOldProcess(t *testing.T, home string) *oldProcess {
 				p.said = append(p.said, strings.TrimSpace(m.Type+" "+m.ID))
 				p.mu.Unlock()
 				switch m.Type {
+				case protocol.TypeCancel: // unknown to it, as to the real one
+					_ = conn.Send(protocol.Msg{Type: protocol.TypeError, Text: "unknown message type"})
 				case protocol.TypeHello:
 					_ = conn.Send(protocol.Msg{Type: protocol.TypeSessions, Protocol: 1, Sessions: []protocol.SessionInfo{
 						{ID: "A", Program: "sh", Dir: "/"}, {ID: "B", Program: "sh", Dir: "/"},
@@ -110,7 +112,7 @@ func TestEndAllOfProtocolOne(t *testing.T) {
 	got := p.heard()
 	slices.Sort(got)
 	if code != 0 || !strings.Contains(out, "2 sessões encerradas") ||
-		!slices.Equal(got, []string{"close A", "close B", "exited A", "exited B", "hello"}) {
+		!slices.Equal(got, []string{"cancel", "close A", "close B", "exited A", "exited B", "hello"}) {
 		t.Errorf("exit %d, %q, the process was told %q", code, out, got)
 	}
 }

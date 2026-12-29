@@ -111,7 +111,7 @@ func (m *model) right(g *grid, x, w, h int) {
 		general = fmt.Sprintf("Geral !%d", n)
 	}
 	at := tab(x+1, general, m.screen == screenOverview, m.openOverview)
-	at = tab(at, "Sessão", m.screen == screenSession, func() { m.screen, m.asked = screenSession, nil })
+	at = tab(at, "Sessão", m.screen == screenSession, func() { m.screen = screenSession })
 	tab(at, back, m.screen == screenBack, m.openBack)
 	rule := strings.Repeat("─", w)
 	g.text(x, 1, rule, fg(colDim), w)

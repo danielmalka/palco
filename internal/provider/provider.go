@@ -34,11 +34,12 @@ func Of(program string) Kind {
 }
 
 // Topic is what the session is about, taken from the title the program set,
-// empty when the title does not tell. Codex has none yet.
+// empty when the title does not tell. Codex tells it only in the title Palco
+// asks it for.
 func Topic(k Kind, title string) string {
 	switch k {
 	case Codex:
-		return ""
+		return CodexTitle(title).Topic
 	case Claude:
 		// An animated symbol and a space come before the topic.
 		first, rest, _ := strings.Cut(title, " ")

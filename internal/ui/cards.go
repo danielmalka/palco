@@ -301,6 +301,11 @@ func (m *model) drawCard(g *grid, c *card, y int) {
 	}
 	symbol, word, color := c.state()
 	g.text(2, y+h-2, symbol+" "+word, m.blink(c, bold(color)), textWidth)
+	// The progress is apart from the context: a count at the end of the state.
+	if c.Total > 0 && c.Done >= 0 && c.Done <= c.Total {
+		count := fmt.Sprintf("%d/%d", c.Done, c.Total)
+		g.text(cardWidth-1-len(count), y+h-2, count, fg(colDim), len(count))
+	}
 	g.click(1, y, cardWidth, h, func() { m.visit(id) })
 	g.click(cardWidth-2, line, 3, 1, func() { m.closeCard(id) })
 }
