@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/terminal"
@@ -141,6 +142,94 @@ func TestClickGoesOnRelease(t *testing.T) {
 	got := f.take()
 	want := terminal.Mouse{Kind: terminal.MousePress, Button: int(tea.MouseLeft), X: 6, Y: 2, Mod: int(tea.ModAlt)}
 	if len(got) != 2 || *got[0].Mouse != want || got[1].Mouse.Kind != terminal.MouseRelease || cmd != nil {
+		t.Errorf("sent %+v", got)
+	}
+}
+
+func TestHighlightKeepsTheOtherPane(t *testing.T) {
+	m, _ := pair(t, 160, 30, right)
+	m.lines("S", "left")
+	m.lines("T", "right")
+	clock(t)
+	// Spaces at the end of a line are not seen.
+	screen := func() string {
+		rows := strings.Split(ansi.Strip(m.View().Content), "\n")
+		for i := range rows {
+			rows[i] = strings.TrimRight(rows[i], " ")
+		}
+		return strings.Join(rows, "\n")
+	}
+	for _, id := range []string{"S", "T"} {
+		m.visit(id)
+		m.clickUntil = now().Add(-1)
+		a, before := m.views()[0].area, screen()
+		m.mouse(terminal.MousePress, tea.Mouse{X: a.x, Y: a.y, Button: tea.MouseLeft})
+		m.mouse(terminal.MouseMotion, tea.Mouse{X: a.x + 2, Y: a.y, Button: tea.MouseLeft})
+		if got := screen(); got != before {
+			t.Errorf("%s moved the screen:\n%s\nwas:\n%s", id, got, before)
+		}
+		m.marked = nil
+	}
+}
+
+func TestHiddenTextIsNotCopied(t *testing.T) {
+	for name, c := range map[string]struct{ line, want string }{
+		"conceal":       {"a\x1b[8mrm\x1b[28mb", "a  b"},
+		"same colors":   {"a\x1b[31;41mrm\x1b[0mb", "a  b"},
+		"default bg":    {"a\x1b[38;2;16;16;16mrm\x1b[0mb", "a  b"},
+		"default fg":    {"a\x1b[48;2;240;240;240mrm\x1b[0mb", "a  b"},
+		"selectors":     {"a\U000E0100\U000E01EFb", "ab"},
+		"stray tags":    {"a\U000E0072\U000E006Db", "ab"},
+		"made up flag":  {"\U0001F3F4\U000E0072\U000E006D\U000E007Fb", "\U0001F3F4b"},
+		"flag of wales": {"\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007Fb", "\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007Fb"},
+	} {
+		m, _ := shown(t)
+		m.fg, m.bg = "#f0f0f0", "#101010"
+		a := m.views()[0].area
+		m.lines("S", c.line)
+		if got := drag(m, cell{a.x, a.y}, cell{a.x + 10, a.y}); got != c.want {
+			t.Errorf("%s: copied %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestClickWhenTheSessionComesToNeedTheOwner(t *testing.T) {
+	m, f := shown(t)
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: tea.MouseLeft})
+	m.list([]protocol.SessionInfo{{ID: "S", Program: "claude", State: "blocked"}})
+	if !m.needsOwner("S") {
+		t.Fatal("does not need the owner")
+	}
+	f.take()
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: tea.MouseLeft})
+	for _, msg := range f.take() {
+		if msg.Mouse != nil {
+			t.Errorf("sent %+v", *msg.Mouse)
+		}
+	}
+}
+
+func TestReleaseWithoutButtonCopiesWithOthersHeld(t *testing.T) {
+	m, _ := shown(t)
+	a := m.views()[0].area
+	m.lines("S", "abc")
+	m.Update(tea.MouseClickMsg{X: a.x, Y: a.y, Button: tea.MouseRight})
+	m.Update(tea.MouseClickMsg{X: a.x, Y: a.y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: a.x + 1, Y: a.y, Button: tea.MouseLeft})
+	_, cmd := m.Update(tea.MouseReleaseMsg{X: a.x + 1, Y: a.y})
+	if got := copied(cmd); got != "ab" || m.held != 0 {
+		t.Errorf("copied %q, held %d", got, m.held)
+	}
+}
+
+func TestClickKeepsItsModifier(t *testing.T) {
+	m, f := shown(t)
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: tea.MouseLeft, Mod: tea.ModAlt})
+	m.Update(tea.MouseWheelMsg{X: 41, Y: 6, Button: tea.MouseWheelUp})
+	f.take()
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: tea.MouseLeft})
+	got := f.take()
+	if len(got) != 2 || got[0].Mouse.Mod != int(tea.ModAlt) {
 		t.Errorf("sent %+v", got)
 	}
 }

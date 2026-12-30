@@ -61,7 +61,7 @@ Arraste com o botão esquerdo dentro de um painel e solte: o trecho vai para a �
 
 - Arrastar sempre seleciona, também nas CLIs que usam o mouse. O clique sem arrastar e a rolagem continuam indo para a CLI (o clique chega quando você solta o botão).
 - A seleção não sai do painel onde começou e só vale para o que está na tela: arrastar até a borda não rola.
-- O texto sai sem a barra lateral, sem caracteres de controle e sem espaços no fim das linhas.
+- O texto sai sem a barra lateral, sem caracteres de controle e sem espaços no fim das linhas. Texto escondido (oculto ou da cor do fundo) sai como espaços.
 - Limite: uma linha quebrada só pela largura do painel sai em duas.
 - A cópia usa a sequência OSC 52, que o terminal precisa aceitar (o Windows Terminal aceita). Só o seu gesto grava na área de transferência; o OSC 52 enviado pela CLI não é repassado.
 

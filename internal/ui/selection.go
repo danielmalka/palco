@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"fmt"
+	"image/color"
+	"regexp"
 	"strings"
 	"time"
 
@@ -21,8 +24,10 @@ type selection struct {
 	area     rect
 	from, to cell // in the area
 	dragged  bool
-	click    bool      // the program gets the click: the pane already had the focus
-	until    time.Time // clickUntil then: a later pause ends the selection
+	click    bool       // the program gets the click: the pane already had the focus
+	mod      tea.KeyMod // of the press
+	needed   bool       // the session waited for the owner then
+	until    time.Time  // clickUntil then: a later pause ends the selection
 }
 
 type cell struct{ x, y int }
@@ -34,8 +39,8 @@ func (a rect) clamp(x, y int) cell {
 // mark starts a selection on the pane of v, which has the focus by now.
 func (m *model) mark(v view, e tea.Mouse, click bool) {
 	at := v.area.clamp(e.X, e.Y)
-	m.marked = &selection{id: v.id, area: v.area, from: at, to: at, click: click, until: m.clickUntil}
-	m.last.Mod = int(e.Mod) // of the press, for the click
+	m.marked = &selection{id: v.id, area: v.area, from: at, to: at, click: click, until: m.clickUntil,
+		mod: e.Mod, needed: m.needsOwner(v.id)}
 }
 
 // marking follows the button of a selection, and reports whether the event was
@@ -77,9 +82,10 @@ func (m *model) marking(kind terminal.MouseKind, e tea.Mouse) (bool, tea.Cmd) {
 		}
 		m.notice = msgCopied
 		return done, tea.SetClipboard(text)
-	case s.click:
+	// One that came to need the owner meanwhile may take it as an answer.
+	case s.click && (s.needed || !m.needsOwner(s.id)):
 		for _, k := range []terminal.MouseKind{terminal.MousePress, terminal.MouseRelease} {
-			ev := terminal.Mouse{Kind: k, Button: int(tea.MouseLeft), X: s.from.x, Y: s.from.y, Mod: m.last.Mod}
+			ev := terminal.Mouse{Kind: k, Button: int(tea.MouseLeft), X: s.from.x, Y: s.from.y, Mod: int(s.mod)}
 			m.input(protocol.Msg{Type: protocol.TypeMouse, Mouse: &ev})
 		}
 	}
@@ -133,14 +139,48 @@ func (m *model) selected(s *selection) string {
 			at := buf.CellAt(x, 0)
 			width := max(1, at.Width)
 			if x+width > from {
-				text.WriteString(at.Content)
+				if m.unreadable(at.Style) {
+					text.WriteString(strings.Repeat(" ", width))
+				} else {
+					text.WriteString(at.Content)
+				}
 			}
 			x += width
 		}
-		out = append(out, strings.TrimRight(protocol.Clean(text.String()), " "))
+		out = append(out, strings.TrimRight(protocol.Clean(unseen(text.String())), " "))
 	}
 	// No newline at the end: pasted in a shell, it would run the line.
 	return strings.TrimRight(strings.Join(out, "\n"), "\n")
+}
+
+// unreadable reports that text of that style does not show: concealed, or of the
+// color behind it. A color not set is the one of the outer terminal.
+func (m *model) unreadable(st uv.Style) bool {
+	hex := func(c color.Color, unset string) string {
+		if c == nil {
+			return unset
+		}
+		r, g, b, _ := c.RGBA()
+		return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+	}
+	fg := hex(st.Fg, m.fg)
+	return st.Attrs&uv.AttrConceal != 0 || fg != "" && fg == hex(st.Bg, m.bg)
+}
+
+// Characters that take no place on screen and can carry text: the variation
+// selectors of the supplement and the tags. The tags stay in the flags of
+// England, Scotland and Wales, the ones Unicode recommends.
+var unseenRunes = regexp.MustCompile("\U0001F3F4\U000E0067\U000E0062" +
+	"(?:\U000E0065\U000E006E\U000E0067|\U000E0073\U000E0063\U000E0074|\U000E0077\U000E006C\U000E0073)" +
+	"\U000E007F|[\\x{E0000}-\\x{E007F}\\x{E0100}-\\x{E01EF}]")
+
+func unseen(s string) string {
+	return unseenRunes.ReplaceAllStringFunc(s, func(found string) string {
+		if strings.HasPrefix(found, "\U0001F3F4") {
+			return found
+		}
+		return ""
+	})
 }
 
 // highlight is line y of the pane of id with what is selected in reverse.

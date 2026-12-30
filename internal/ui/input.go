@@ -123,7 +123,9 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) tea.Cmd {
 	if m.dragged(kind, e) {
 		return nil
 	}
-	if done, cmd := m.marking(kind, e); done {
+	// Not done with others held: what follows releases them, and cmd still goes.
+	done, cmd := m.marking(kind, e)
+	if done {
 		return cmd
 	}
 	focused := m.views()[0].area
@@ -158,7 +160,7 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) tea.Cmd {
 			held, bit = m.held != 0, m.held
 		}
 		if !held || m.down {
-			return nil // while down, resume releases it
+			return cmd // while down, resume releases it
 		}
 		m.held &^= bit
 	case terminal.MouseWheel:
@@ -185,7 +187,7 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) tea.Cmd {
 	m.last = terminal.Mouse{Kind: kind, Button: int(e.Button), X: max(0, min(x, cols-1)), Y: max(0, min(y, rows-1)), Mod: int(e.Mod)}
 	ev := m.last
 	m.input(protocol.Msg{Type: protocol.TypeMouse, Mouse: &ev})
-	return nil
+	return cmd
 }
 
 // wheel moves what the screen of Palco in front lists.
