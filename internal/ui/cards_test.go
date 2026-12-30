@@ -47,6 +47,12 @@ func cellAt(m *model, x, y int) uv.Cell {
 
 func click(m *model, x, y int) { m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}) }
 
+// tap is a whole click: a program gets it on the release.
+func tap(m *model, x, y int) {
+	click(m, x, y)
+	m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
 // column is where want starts on a row, in cells.
 func column(t *testing.T, row, want string) int {
 	t.Helper()

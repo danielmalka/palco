@@ -52,6 +52,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Fase
 - 2026-12-29: a divisão volta ao fechar e abrir a janela; não volta depois de reiniciar.
 - 2026-12-29: para escolher a pasta de uma sessão nova, o Palco abre o programa de arquivos do sistema. Onde ele não existe (SSH, por exemplo), o ícone some e fica só a digitação; o Palco não desenha um navegador de pastas.
 - 2026-12-29: caminhos críticos são `internal/platform/open.go`, `internal/protocol/` e `.github/` (lista em `REVIEW.md`). A PR que toca um deles espera o ok do dono antes do merge.
+- 2026-12-29: arrastar com o botão esquerdo num painel sempre seleciona e copia, mesmo em CLI que usa o mouse; a cópia pega só a tela visível (issue #21).
 - Repositório privado no início.
 
 ## Dev Harness

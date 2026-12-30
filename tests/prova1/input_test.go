@@ -164,15 +164,15 @@ func TestMouse(t *testing.T) {
 		w.see("READY")
 		var want string
 		for _, e := range []struct{ in, want string }{
-			{"\x1b[<0;41;9M", "\x1b[<0;6;5M"}, // click
-			{"\x1b[<0;41;9m", "\x1b[<0;6;5m"},
-			{"\x1b[<64;51;11M", "\x1b[<64;16;7M"}, // wheel up
-			{"\x1b[<65;51;11M", "\x1b[<65;16;7M"}, // and down
-			{"\x1b[<2;36;5M", "\x1b[<2;1;1M"},     // right button, first cell
+			{"\x1b[<0;41;9M\x1b[<0;41;9m", "\x1b[<0;6;5M\x1b[<0;6;5m"}, // click, on the release
+			{"\x1b[<64;51;11M", "\x1b[<64;16;7M"},                      // wheel up
+			{"\x1b[<65;51;11M", "\x1b[<65;16;7M"},                      // and down
+			{"\x1b[<2;36;5M", "\x1b[<2;1;1M"},                          // right button, first cell
 			{"\x1b[<2;36;5m", "\x1b[<2;1;1m"},
-			{"\x1b[<0;120;29M", "\x1b[<0;85;25M"},  // last cell
-			{"\x1b[<32;90;28M", "\x1b[<32;55;24M"}, // drag
-			{"\x1b[<0;90;28m", "\x1b[<0;55;24m"},
+			{"\x1b[<2;120;29M", "\x1b[<2;85;25M"},  // last cell
+			{"\x1b[<34;90;28M", "\x1b[<34;55;24M"}, // drag
+			{"\x1b[<2;90;28m", "\x1b[<2;55;24m"},
+			{"\x1b[<0;41;9M\x1b[<32;50;9M\x1b[<0;50;9m", ""},               // left drag: Palco selects
 			{"\x1b[<0;10;5M\x1b[<0;10;5m\x1b[<64;10;5M", ""},               // over the sidebar
 			{"\x1b[<0;50;3M\x1b[<0;50;3m\x1b[<0;50;30M\x1b[<0;50;30m", ""}, // header and last line
 			{"\x1b[<16;41;9M\x1b[<16;41;9m", "\x1b[<16;6;5M\x1b[<16;6;5m"}, // ctrl+click

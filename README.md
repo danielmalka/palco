@@ -55,6 +55,16 @@ A tela mostra duas sessões, lado a lado ou uma em cima da outra.
 - **Tela estreita:** lado a lado pede 60 colunas por painel: a partir de 128 colunas de janela (abaixo de 156 a barra vira ícones para caber). Em janela menor, como 80 colunas, só há em cima e embaixo, e uma divisão lado a lado é desenhada assim até caber de novo. Sem 5 linhas por painel, só o painel em foco aparece.
 - **Ao reabrir:** fechar a janela e abrir de novo traz a divisão. Depois de reiniciar o computador, não.
 
+## Copiar texto
+
+Arraste com o botão esquerdo dentro de um painel e solte: o trecho vai para a área de transferência, a seleção fica em destaque enquanto você arrasta e a última linha avisa "texto copiado".
+
+- Arrastar sempre seleciona, também nas CLIs que usam o mouse. O clique sem arrastar e a rolagem continuam indo para a CLI (o clique chega quando você solta o botão).
+- A seleção não sai do painel onde começou e só vale para o que está na tela: arrastar até a borda não rola.
+- O texto sai sem a barra lateral, sem caracteres de controle e sem espaços no fim das linhas. Texto escondido (oculto ou quase da cor do fundo) sai como espaços, e caracteres invisíveis são removidos.
+- Limite: uma linha quebrada só pela largura do painel sai em duas.
+- A cópia usa a sequência OSC 52, que o terminal precisa aceitar (o Windows Terminal aceita). Só o seu gesto grava na área de transferência; o OSC 52 enviado pela CLI não é repassado.
+
 ## Atualizar
 
 Ao trocar de versão, as sessões antigas continuam vivas no processo da versão antiga. Para encerrá-las e passar a usar a nova, rode `palco --encerrar-tudo`. Isso vale para dividir a tela: enquanto o processo antigo estiver rodando, o Palco só avisa que ele é antigo, e nada é encerrado sozinho.
@@ -86,7 +96,7 @@ O prefixo é `ctrl+]`: aperte o prefixo, solte e aperte a tecla. Na tela de sess
 
 Nas telas do próprio Palco, setas, Enter, Esc e a tecla de busca funcionam sem o prefixo. O mouse escolhe cards, botões e linhas, e a roda rola a barra e as abas Geral, Histórico e Configurações.
 
-Com a tela dividida, o mouse só chega ao programa do painel em foco: o primeiro clique no outro painel muda o foco e não é repassado (os cliques seguintes passam depois de 600 ms), e a roda e o movimento fora do foco são ignorados.
+Com a tela dividida, o mouse só chega ao programa do painel em foco: o primeiro clique no outro painel muda o foco e não é repassado (os cliques seguintes passam depois de 600 ms), e a roda e o movimento fora do foco são ignorados. Arrastar copia o texto (veja [Copiar texto](#copiar-texto)).
 
 ### Como trocar
 

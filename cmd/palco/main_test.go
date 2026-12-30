@@ -298,7 +298,7 @@ func TestScreenEndToEnd(t *testing.T) {
 		"\x1b[93;5u", "\x1b[93;5u", // twice: one
 		"\x1b[200~x\ry\x1dq\x1b[201~",
 		"\x1b[<0;10;5M\x1b[<0;10;5m", // over the bar: nothing
-		"\x1b[<0;41;9M\x1b[<32;42;9M\x1b[<0;42;9m\x1b[<64;41;9M",
+		"\x1b[<0;41;9M\x1b[<0;41;9m\x1b[<64;41;9M",
 		"\x1b[O\x1b[I",
 	} {
 		w.typed(typed)
@@ -308,7 +308,7 @@ func TestScreenEndToEnd(t *testing.T) {
 	// for clicks.
 	file(t, filepath.Join(home, "in"),
 		"a\x1b[13;2u\x1b[99;5u\x1b[99;3u\x1b[93;5u\x1b[200~x\ry\x1dq\x1b[201~"+
-			"\x1b[<0;6;5M\x1b[<0;7;5m\x1b[<64;6;5M\x1b[O\x1b[I")
+			"\x1b[<0;6;5M\x1b[<0;6;5m\x1b[<64;6;5M\x1b[O\x1b[I")
 
 	if err := platform.SetSize(w.pty, 90, 20); err != nil {
 		t.Fatal(err)

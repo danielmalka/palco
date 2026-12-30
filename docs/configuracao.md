@@ -57,6 +57,10 @@ Quando a sessão espera por você, o Palco também procura nesse trecho as chama
 
 O ícone 📁 da nova sessão não tem chave de configuração nem atalho próprio. Ele aparece quando há tela gráfica (`DISPLAY` ou `WAYLAND_DISPLAY`) e um destes programas no `PATH`, ambos opcionais: `zenity`, usado primeiro, ou `kdialog`. O Palco roda o programa direto, sem shell, com a pasta inicial como argumento, e só aceita de volta uma linha com o caminho completo de uma pasta que existe, sem caracteres de controle e com até 4096 bytes.
 
+## Copiar com o mouse
+
+Arrastar com o botão esquerdo num painel copia o texto pela sequência OSC 52, escrita pela própria janela do Palco, sem programa externo. Não há opção para configurar. O terminal de fora precisa aceitar OSC 52 (o Windows Terminal aceita; dentro de um tmux, depende da opção `set-clipboard` dele). O Palco não recebe confirmação: "texto copiado" diz que o pedido foi enviado. O OSC 52 emitido pelas CLIs continua sem repasse.
+
 ## Histórico
 
 O processo em segundo plano escreve em `~/.palco/history.jsonl`, com permissão 0600 numa pasta 0700, uma linha de JSON (com a pasta inteira e o nome digitado para abrir) quando a sessão abre, outra quando termina e outra quando muda o identificador da conversa ou, no Claude Code, o tema. Vale a última linha de cada sessão.

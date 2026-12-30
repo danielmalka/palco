@@ -268,13 +268,14 @@ func started(t *testing.T, pid string) {
 func TestAliasAndLeaving(t *testing.T) {
 	eachShell(t, func(t *testing.T, o aliasOwner) {
 		home := newHome(t)
+		mark("patient")
 		pid := filepath.Join(o.dir, "pid")
 		o.start(`echo $$ > "` + pid + `"; sleep 100`)
 		d := spawn(t)
 		waitSocket(t, home)
 		c := connect(t)
 		c.send(o.open("t"))
-		readFile(t, pid)
+		started(t, pid)
 		began := time.Now()
 		if err := d.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 			t.Fatal(err)
@@ -282,13 +283,16 @@ func TestAliasAndLeaving(t *testing.T) {
 		if err := d.wait(t); err != nil {
 			t.Fatal(err)
 		}
-		// Under the time the shell is given: it was not waited for.
+		// Well under the time the shell is given, a minute in this process: it was
+		// not waited for.
 		if took := time.Since(began); took > aliasWithin-time.Second {
 			t.Errorf("left after %v", took)
 		}
 		gone(t, pid)
 
 		_ = os.Remove(pid)
+		// The next one gives the shell the usual time, so that it leaves soon.
+		_ = os.Remove(filepath.Join(home, "patient"))
 		c = connect(t) // starts a process, which leaves once nothing holds it
 		c.send(o.open("t"))
 		readFile(t, pid)

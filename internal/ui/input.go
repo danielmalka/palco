@@ -117,10 +117,16 @@ func keyMsg(k tea.Key) protocol.Msg {
 // mouse sends an event over the program's area, in its coordinates. A button
 // pressed there stays the program's until released: beyond the area it is held
 // at the edge. What starts outside never reaches the program: it is Palco's.
-func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
+// The left button is the exception: see selection.go.
+func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) tea.Cmd {
 	m.flush() // typed before
 	if m.dragged(kind, e) {
-		return
+		return nil
+	}
+	// Not done with others held: what follows releases them, and cmd still goes.
+	done, cmd := m.marking(kind, e)
+	if done {
+		return cmd
 	}
 	focused := m.views()[0].area
 	x, y := e.X-focused.x, e.Y-focused.y
@@ -131,18 +137,22 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 	switch kind {
 	case terminal.MousePress:
 		if !inside && m.paneClick(e) {
-			return
+			return nil
 		}
 		if !inside && e.Button == tea.MouseLeft {
 			m.press(e.X, e.Y)
 		}
 		if !inside || m.down || m.holding() || now().Before(m.clickUntil) {
-			return
+			return nil
+		}
+		if e.Button == tea.MouseLeft {
+			m.mark(m.views()[0], e, true)
+			return nil
 		}
 		m.held |= bit
 	case terminal.MouseMotion:
 		if !held && (e.Button != tea.MouseNone || !inside) {
-			return
+			return nil
 		}
 	case terminal.MouseRelease:
 		// A release without a button, as old terminals send, ends them all.
@@ -150,7 +160,7 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 			held, bit = m.held != 0, m.held
 		}
 		if !held || m.down {
-			return // while down, resume releases it
+			return cmd // while down, resume releases it
 		}
 		m.held &^= bit
 	case terminal.MouseWheel:
@@ -171,12 +181,13 @@ func (m *model) mouse(kind terminal.MouseKind, e tea.Mouse) {
 					m.scroll(1)
 				}
 			}
-			return
+			return nil
 		}
 	}
 	m.last = terminal.Mouse{Kind: kind, Button: int(e.Button), X: max(0, min(x, cols-1)), Y: max(0, min(y, rows-1)), Mod: int(e.Mod)}
 	ev := m.last
 	m.input(protocol.Msg{Type: protocol.TypeMouse, Mouse: &ev})
+	return cmd
 }
 
 // wheel moves what the screen of Palco in front lists.
@@ -219,6 +230,10 @@ func (m *model) paneClick(e tea.Mouse) bool {
 	}
 	if !m.holding() && !now().Before(m.clickUntil) {
 		m.clicked(func() { m.visit(other.id) })
+		// It may be dragged to copy; the click itself only moved the focus.
+		if e.Button == tea.MouseLeft && m.sel == other.id {
+			m.mark(m.views()[0], e, false)
+		}
 	}
 	return true
 }

@@ -148,9 +148,9 @@ func TestMouseAndFocus(t *testing.T) {
 		msg  tea.Msg
 		kind terminal.MouseKind
 	}{
-		{tea.MouseClickMsg{X: 35, Y: 7, Button: tea.MouseLeft}, terminal.MousePress},
-		{tea.MouseMotionMsg{X: 35, Y: 7, Button: tea.MouseLeft}, terminal.MouseMotion},
-		{tea.MouseReleaseMsg{X: 35, Y: 7, Button: tea.MouseLeft}, terminal.MouseRelease},
+		{tea.MouseClickMsg{X: 35, Y: 7, Button: tea.MouseRight}, terminal.MousePress},
+		{tea.MouseMotionMsg{X: 35, Y: 7, Button: tea.MouseRight}, terminal.MouseMotion},
+		{tea.MouseReleaseMsg{X: 35, Y: 7, Button: tea.MouseRight}, terminal.MouseRelease},
 		{tea.MouseWheelMsg{X: 35, Y: 7, Button: tea.MouseWheelUp}, terminal.MouseWheel},
 	} {
 		m.Update(c.msg)
@@ -173,7 +173,7 @@ func TestMouseAndFocus(t *testing.T) {
 
 func TestDragOverTheBar(t *testing.T) {
 	m, f := shown(t)
-	left := tea.MouseLeft
+	right := tea.MouseRight
 	at := func(want ...terminal.Mouse) {
 		t.Helper()
 		var got []terminal.Mouse
@@ -187,38 +187,38 @@ func TestDragOverTheBar(t *testing.T) {
 		}
 	}
 	ev := func(kind terminal.MouseKind, x, y int) terminal.Mouse {
-		return terminal.Mouse{Kind: kind, Button: int(left), X: x, Y: y}
+		return terminal.Mouse{Kind: kind, Button: int(right), X: x, Y: y}
 	}
-	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: left})
-	m.Update(tea.MouseMotionMsg{X: 5, Y: 7, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 5, Y: 7, Button: left})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: right})
+	m.Update(tea.MouseMotionMsg{X: 5, Y: 7, Button: right})
+	m.Update(tea.MouseReleaseMsg{X: 5, Y: 7, Button: right})
 	at(ev(terminal.MousePress, 6, 2), ev(terminal.MouseMotion, 0, 3), ev(terminal.MouseRelease, 0, 3))
 
 	// Nothing is held any more, and what starts on the bar stays there.
-	m.Update(tea.MouseMotionMsg{X: 5, Y: 7, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 5, Y: 7, Button: left})
-	m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: left})
-	m.Update(tea.MouseMotionMsg{X: 41, Y: 7, Button: left})
-	m.Update(tea.MouseReleaseMsg{X: 41, Y: 7, Button: left})
+	m.Update(tea.MouseMotionMsg{X: 5, Y: 7, Button: right})
+	m.Update(tea.MouseReleaseMsg{X: 5, Y: 7, Button: right})
+	m.Update(tea.MouseClickMsg{X: 5, Y: 7, Button: right})
+	m.Update(tea.MouseMotionMsg{X: 41, Y: 7, Button: right})
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 7, Button: right})
 	at()
 
 	// An old terminal does not tell which button was released.
-	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: left})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: right})
 	m.Update(tea.MouseReleaseMsg{X: 2, Y: 6})
 	at(ev(terminal.MousePress, 6, 2), terminal.Mouse{Kind: terminal.MouseRelease, X: 0, Y: 2})
-	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: right})
 	at()
 
 	// Released while the connection was down.
-	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: left})
+	m.Update(tea.MouseClickMsg{X: 41, Y: 6, Button: right})
 	f.take()
 	m.Update(incoming{conn: m.conn, err: net.ErrClosed})
-	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: left})
+	m.Update(tea.MouseReleaseMsg{X: 41, Y: 6, Button: right})
 	next := &fake{}
 	m.Update(reconnected{conn: next, reply: protocol.Msg{Sessions: []protocol.SessionInfo{{ID: "S"}}}})
 	f = next
 	at(ev(terminal.MouseRelease, 6, 2))
-	m.Update(tea.MouseMotionMsg{X: 42, Y: 6, Button: left})
+	m.Update(tea.MouseMotionMsg{X: 42, Y: 6, Button: right})
 	at()
 }
 

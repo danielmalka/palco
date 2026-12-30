@@ -417,6 +417,7 @@ func (m *model) compose(g *grid, views []view, y, w int) string {
 		if c := m.card(v.id); c != nil && y-a.y < len(c.frame.Lines) {
 			text = c.frame.Lines[y-a.y]
 		}
+		text = m.highlight(v.id, y-a.y, text) // before it is measured: it fills the area
 		room := min(a.w, w-a.x)
 		if ansi.StringWidth(text) > room {
 			text = ansi.Truncate(text, room, "")
