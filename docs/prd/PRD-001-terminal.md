@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | aprovado em 2026-12-27 |
+| Status | entregue em 2026-12-29 |
 | Responsável | dono do produto |
 | Criado / atualizado | 2026-12-27 / 2026-12-28 |
 | Tickets | nenhum ainda |
@@ -314,3 +314,86 @@ O produto é novo. A primeira entrega cria ou atualiza:
 ### Decisões pendentes
 
 Nenhuma.
+
+## Resumo executado
+
+Fechado em 2026-12-29 por decisão do dono: a etapa de duas semanas de uso não foi feita e fica dispensada. O dono registrou que o uso do dia já valida a entrega para ele. Os números abaixo vêm do registro de evidência de regras de 2026-12-29 (estado do PR #18) e das PRs #20, #22 e #24, lidas no diff. A suíte não foi rodada nesta rodada, e o CI do `main` não foi consultado.
+
+- **Entregue:** no Linux e no WSL, o terminal em Go com cards de sessão, aba Geral, aprovação que mostra diff ou comando explicado sem responder por conta própria, sessões que sobrevivem à janela, retomada após reinício por escolha do dono, histórico em `~/.palco` e avisos; a divisão de tela, a escolha de pasta e a cópia com o mouse vieram depois, fora do texto deste PRD.
+
+- **Regras:** nenhuma regra está Não honrada. Das 57, 52 estão honradas com evidência, 1 foi julgada pelo dono e 4 não se aplicam. Cada veredito abaixo cita o teste ou o registro que o sustenta.
+
+| R | Veredito | Evidência |
+|---|---|---|
+| R1 | Honrada, julgada pelo dono | `docs/tecnologia.md`, resultados de 2026-12-28. A ordem não foi provada pelo git: o resultado entrou nos docs no commit 55d492f e o teste automático da prova entrou no ecc86be, depois da primeira entrega de código |
+| R2 | Honrada | `ui/screens_test` TestNewSession; `session/clis_test` TestPiAndAntigravity; manual com claude, pi, agy e bash |
+| R3 | Honrada | `cmd/palco/statusline_test` TestModelAndContextEndToEnd; `tasks_test` TestCodexEndToEnd, TestClaudeTasksEndToEnd; `terminal/cvtterm/status_test` TestStatusQuery. OpenCode fica para depois, como diz a regra |
+| R4 | Honrada | `ui/cards_test` TestCards; `status_test` TestStateOnTheCard |
+| R5 | Honrada | `ui/cards_test` TestPhraseWrap |
+| R6 | Honrada | `ui/tasks_test` TestProgressAndTasks; `context_test` TestModelAndContext |
+| R7 | Honrada | `ui/tasks_test` TestProgressAndTasks |
+| R8 | Honrada | `ui/cards_test` TestCards; `context_test` TestModelAndContext ("--" em 80 colunas) |
+| R9 | Honrada | `ui/status_test` TestStateOnTheCard |
+| R10 | Honrada | `ui/status_test` TestCardThatNeedsTheOwner |
+| R11 | Honrada | `provider/provider_test` TestTopic; `go.mod` sem cliente de modelo (ausência verificada por leitura) |
+| R12 | Honrada | `session/window_test` TestNothingLeavesWithControlSequences; `ui/cards_test` TestHostileNamesAndSizes; `overview_test` TestOverviewHostileNote |
+| R13 | Honrada | `ui/cards_test` TestCards; `clis_test` TestPiAndAntigravityOnScreen |
+| R14 | Honrada | `cmd/palco/approval_test` TestApprovalEndToEnd; `ui/approval_test` TestApprovalEnterGoesToTheSession, TestApprovalScrollsAndSendsNothing; `provider` TestPermissionHookSaysNothing; teste manual com Claude Code e Codex |
+| R15 | Honrada | `ui/approval_test` TestApprovalOfAnEditAndOfOtherTools, TestApprovalSaysWhatHappensToAFile; `codexsession` TestPending |
+| R16 | Honrada | `explain` TestCommandKeepsEveryByte, TestCommandParts, TestSameWordsAsBash; `ui` TestApprovalOfACommand |
+| R17 | Honrada | `explain` TestCommandParts, TestUnknownHasANote, TestOnlyWhatIsAllowed |
+| R18 | Honrada | `explain` TestCommandRefuses, TestZshReadsAnotherThing; `ui` TestApprovalHidesNothing |
+| R19 | Honrada | `explain` TestDangersSeesThroughDisguises, TestMoreDangers, TestCommentsOnlyAddAlerts; `ui` TestApprovalShowsAlertsFirst |
+| R20 | Honrada | `explain` TestDangersQuiet, TestNoteWithoutPromise |
+| R21 | Honrada | texto fixo em `ui/approval.go`; `ui` TestApprovalOfACommand; visto na tela em teste manual |
+| R22 | Honrada | `cmd/palco/main_test` TestSessionsAcrossWindows; manual |
+| R23 | Honrada | `cmd/palco/screen_test` TestConnectionDropped, TestOuterTerminalGone; `tests/prova1/drop_test` TestReconectarConexaoCai |
+| R24 | Honrada | `ui/screens_test` TestBackground; manual |
+| R25 | Honrada, com limite | `session/resume_test` TestResume, TestEndBeforeShutdownIsInterrupted; `history_test` TestHistory; manual com kill -9. Reinício real da máquina não rodado |
+| R26 | Honrada | `session/resume_test` TestResume; `ui/past_test` TestPastScreen |
+| R27 | Honrada | `ui/past_test` TestPastScreen; manual |
+| R28 | Honrada | `ui/screens_test` TestConfirmClose; `status_test` TestClosingACalmSession |
+| R29 | Honrada, com limite | `session/hostile_test` TestProcessRefusesAnotherUser, TestScreenSendsNothingToAnotherUser; `platform` TestPrepareDirAndSocketModes. Teste com outro usuário real ficou SKIP |
+| R30 | Honrada, não reverificada após #20 e #24 | `ui/model_test` TestPrefix; `screens_test` TestEndedTakesNoKeyWithoutPrefix |
+| R31 | Honrada, não reverificada após #20 e #24 | `ui/overview_test` TestOverviewKeys; `history_test` TestHistoryScreen, TestSettingsScreen |
+| R32 | Honrada, com exceção registrada | `ui/model_test` TestKeysKeepModifiers; `cmd/palco` TestScreenEndToEnd. Exceção: pausa de 300 ms nas teclas depois de troca de foco não pedida (`ui/quiet_test` TestPauseOnUnaskedChange), decidida pelo dono no ADR-003 |
+| R33 | Honrada, não reverificada após #20 e #24 | `ui/model_test` TestPrefix; `cmd/palco` TestScreenEndToEnd |
+| R34 | Honrada | `history_test` TestSettingsScreen; `config/save_test` |
+| R35 | Honrada | `config/save_test` TestDefaults |
+| R36 | Honrada | `config/save_test` TestConflicts, TestShellPrefixes, TestCommonKeysAreNoPrefix; manual |
+| R37 | Honrada | `config/save_test` TestBadValuesAreIgnoredOneByOne; manual |
+| R38 | Honrada | `session/notify_test` TestNotice (sistema e som; o silêncio de "nada" em teste próprio); `platform` TestNotifyCommand; `config_test` |
+| R39 | Honrada | `ui/cards_test` TestCards, TestStatusLine |
+| R40 | Honrada | `session/history_test` TestHistory; manual |
+| R41 | Honrada | `history_test` TestHistory; `platform` TestPrepareDirAndSocketModes; manual (0700 e 0600) |
+| R42 | Honrada | `history_test` TestSettingsScreen; manual |
+| R43 | Honrada | `session/history_test` TestHistory |
+| R44 | Honrada | `history_test` TestHistory; `resume_test` TestResume; manual (busca em `~/.palco`) |
+| R45 | Honrada | `history_test` TestHistory, TestClaudeTitleIsKeptWhileRunning |
+| R46 | Honrada | manual no WSL com clone limpo. CI em Ubuntu não consultado nesta rodada |
+| R47 | Honrada | `ui` TestApprovalOfACommand; `codexsession` TestPending; `session` TestBound |
+| R48 | Honrada, com limite | `session/notify_test` TestNotice. O mecanismo com a janela fechada foi provado no WSL2 em 2026-12-28 (`docs/tecnologia.md`, "Aviso com a janela fechada"). O aviso disparado pelo próprio binário ponta a ponta não foi rodado |
+| R49 | Não se aplica | nenhum arquivo de CLI é alterado. O dono decidiu, em 2026-12-28, que as opções entram na abertura sem tela de ok (`docs/tecnologia.md`). Esta decisão difere do texto de R49, que pede o ok, e a regra não foi reescrita |
+| R50 | Não se aplica | o mesmo motivo de R49 |
+| R51 | Não se aplica | o mesmo motivo de R49 |
+| R52 | Honrada | `history/history_test` TestFileIsKept |
+| R53 | Honrada | `go.mod` e build com Bubble Tea v2 |
+| R54 | Não se aplica | a condição não ocorreu: a prova 1 passou com `charm.land/cvt` |
+| R55 | Honrada | `cmd/palco/window_test` TestBinaryLeavesTuiosOut; escolha da `cvt` em `docs/tecnologia.md` |
+| R56 | Honrada | `session/notify_test` TestNoticeOfTheEnd, TestNoticeOfASessionShownButNotWatched, TestNoNoticeOfWhatTheOwnerCloses |
+| R57 | Honrada, não reverificada após #22 | `session/resume_test` TestResume |
+
+Vale reverificar, antes de confiar nelas de novo: R2 (escolha de pasta, PR #22), R12 e R32 (seleção com o mouse, PR #24), R25 e R57 (`platform/alias.go`, PR #22), e R30 a R33 (divisão de tela, PRs #20 e #24).
+
+- **Tickets:** não havia tickets no PRD ("nenhum ainda"). As entregas foram feitas por PR. Estado das issues não consultado, porque o clone não tem remoto do GitHub.
+
+| Ticket | Lane | Veredito | Evidência |
+|---|---|---|---|
+| Issue #16, divisão de tela | não informada | não verificado; o commit diz "Closes #16" | PR #20, commit 706992c, `docs/adr/ADR-003-dividir-tela.md` |
+| Issue #17, pasta pela caixa do sistema | não informada | não verificado; o commit diz "Closes #17" | PR #22, commit 4d62802 |
+| Issue #21, copiar com o mouse | não informada | não verificado; o commit diz "Closes #21" | PR #24, commit 47dbecb |
+| Issue #19, até 4 painéis | não informada | em aberto, fora desta entrega | ADR-003 |
+
+- **Docs:** nesta rodada, só este PRD foi alterado. Na árvore de 47dbecb existem `README.md`, `docs/configuracao.md`, `docs/tecnologia.md`, `AGENTS.md`, `docs/adr/` com ADR-001 a ADR-003 e `docs/prototipo/`, este como referência visual. As cinco divergências listadas no registro de 2026-12-29 foram dadas como corrigidas na PR #18; não foram reconferidas nesta rodada.
+
+- **Fora de escopo:** os sete itens da seção 2.1 não aparecem nos commits lidos: motor do dh, trabalho em time, Windows e macOS, responder aprovação pela aba Geral, texto das conversas no histórico, modelo extra e painel de arquivos. Ficaram pendentes: OpenCode (R3), reinício real da máquina e teste com outro usuário (R25, R29), aviso ponta a ponta com a janela fechada (R48), e a issue #19. As duas semanas de uso e a medida de sucesso foram dispensadas pelo dono em 2026-12-29.
