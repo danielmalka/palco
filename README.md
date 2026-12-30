@@ -88,6 +88,8 @@ No WSL, rode os comandos dentro da distribuição Linux.
 - **Codex.** Passa por `-c` o título do terminal e a ferramenta de tarefas. O seu `notify` não é tocado.
 - **Leitura de arquivos de sessão.** Lê o arquivo de configuração do Claude Code para achar a sua statusline, o fim da transcrição para a tela de aprovação e o fim do arquivo de conversa do Codex para modelo, contexto, tarefas e pedidos.
 
+Se o seu comando já traz `--settings`, `--bare`, `--safe-mode` ou `--restricted`, ou se `CLAUDE_CODE_SAFE_MODE` ou `CLAUDE_CODE_SIMPLE` está definida, o Palco não passa nada ao Claude Code.
+
 `dados_extras = false` em `~/.palco/config.toml` desliga as opções passadas às CLIs. O detalhe de cada uma está em [docs/configuracao.md](docs/configuracao.md).
 
 ## Desinstalar
