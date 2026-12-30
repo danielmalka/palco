@@ -397,7 +397,7 @@ func TestReadme(t *testing.T) {
 			t.Errorf("no %q", want)
 		}
 	}
-	for _, want := range []string{"make build", "WSL", "--encerrar-tudo", "Ainda não há pacote"} {
+	for _, want := range []string{"make build", "WSL", "--encerrar-tudo", "SHA256SUMS"} {
 		if !strings.Contains(string(readme), want) {
 			t.Errorf("no %q", want)
 		}
