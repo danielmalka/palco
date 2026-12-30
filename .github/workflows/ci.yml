@@ -12,7 +12,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# One job, no matrix: the repository is private and free minutes are limited.
+# One job, no matrix: Linux is the only supported platform.
 jobs:
   check:
     runs-on: ubuntu-24.04

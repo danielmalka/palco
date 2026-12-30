@@ -4,7 +4,7 @@ Direção aceita pelo dono em 2026-12-27. As decisões valem pelo [AGENTS.md](..
 
 ## Decidido
 - **Go.** Versão estável atual: 1.27.5 ([go.dev/dl](https://go.dev/dl/)). O `go.mod` usa `go 1.26.0`; as bibliotecas abaixo exigem 1.26 ou mais.
-- **Linux e WSL primeiro.** Windows e macOS no futuro.
+- **Só Linux** (nativo e WSL).
 - **Dados em `~/.palco`, em texto.**
 - **Tela em Bubble Tea v2** (`charm.land/bubbletea/v2`). Versão v2.4.1, de 2026-12-16, licença MIT, exige Go 1.26 ([go.mod](https://github.com/charmbracelet/bubbletea/blob/v2.4.1/go.mod)). O projeto declara uso em produção e suporte a teclado, mouse e área de transferência ([README](https://github.com/charmbracelet/bubbletea/blob/v2.4.1/README.md)). A prova 1 passou sobre ela.
 
@@ -45,7 +45,7 @@ As duas bibliotecas não mostram overline.
 
 ## Processo em segundo plano
 - Um único processo guarda todas as sessões e o emulador de cada uma. A janela recebe quadros prontos, em JSON por linha, pelo socket Unix `~/.palco/palco.sock`, acessível só ao dono. Código em `internal/session` e `internal/protocol`.
-- Pseudoterminal: código próprio em `internal/platform/open.go`, só Linux. A `creack/pty`, escolha inicial, saiu em 2026-12-28 e não volta: ver [ADR-002](adr/ADR-002-biblioteca-de-emulacao.md), seção 8. Para o Windows, no futuro: [`charmbracelet/x/xpty`](https://github.com/charmbracelet/x/blob/xpty/v0.1.4/xpty/xpty.go) v0.1.4 usa o ConPTY, mas no Unix depende da `creack/pty`, então só serviria para o lado do Windows; ainda é v0.
+- Pseudoterminal: código próprio em `internal/platform/open.go`, só Linux. A `creack/pty`, escolha inicial, saiu em 2026-12-28 e não volta: ver [ADR-002](adr/ADR-002-biblioteca-de-emulacao.md), seção 8.
 - O histórico de rolagem é de 4.000 linhas por sessão, para limitar a memória.
 
 ## Prova 2: de onde vem cada dado (2026-12-28)
@@ -138,7 +138,7 @@ Um processo solto (`setsid`, sem terminal, só com `HOME` e `LANG` no ambiente, 
 
 - `detachedEnv` não mudou. O aviso aponta `WSL_INTEROP` para `/run/WSL/1_interop`, o socket do init da distribuição, que não depende do terminal de nenhuma janela.
 - A primeira chamada sem `WSL_INTEROP` falhou uma vez (`UtilAcceptVsock: accept4 failed 110`) e as nove seguintes passaram. Por isso o Palco tenta uma segunda vez quando o comando falha.
-- Não provado: fechar de fato a janela do Windows Terminal que iniciou o processo, o som, e o caminho do Linux (`notify-send` e tocadores não existem nesta máquina).
+- Não provado: fechar de fato a janela do Windows Terminal que iniciou o processo, o som, e o caminho do Linux (`notify-send` e tocadores não existiam no ambiente da prova).
 
 ## Avisos no WSL (2026-12-28)
 

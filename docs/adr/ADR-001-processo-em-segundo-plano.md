@@ -38,7 +38,7 @@ Escolhida: **A**. Motivo decisivo: R48 e a aba Geral já pedem um processo vivo 
 
 ### 3.1 Processo
 - **Quantos:** um por usuário, no mesmo binário `palco`, por um subcomando interno.
-- **Quem inicia:** a tela, quando não consegue conectar. Ele nasce em sessão própria do sistema (`setsid`), sem terminal, e um arquivo de trava impede dois ao mesmo tempo. [F] O herdr do dono roda assim nesta máquina (um `herdr server`, sem terminal, no ar há 10 dias).
+- **Quem inicia:** a tela, quando não consegue conectar. Ele nasce em sessão própria do sistema (`setsid`), sem terminal, e um arquivo de trava impede dois ao mesmo tempo. [F] O `herdr` usa o mesmo desenho (um `herdr server`, sem terminal).
 - **Quando termina:** quando não há sessão viva nem tela conectada, ou ao receber SIGTERM.
 - **Ambiente:** as variáveis da CLI vão no pedido de abrir, vindas da tela. O processo não usa as dele, que envelhecem, e nunca as grava (R44).
 - **Se cair:** os PTYs fecham e as CLIs recebem SIGHUP; em geral, terminam [P1]. Sobram a lista de sessões e o histórico em disco. Perdem-se a tela, a rolagem e o trabalho em curso na CLI. A tela avisa, inicia outro processo e mostra as sessões como interrompidas, **pelo mesmo caminho de R25**. Nada é retomado sozinho (R26).
@@ -113,7 +113,7 @@ A prova 1 constrói, **para ficar**: processo solto, socket com permissão, prot
 2. A CLI trabalha com a janela fechada e o que chegou aparece, sem falha nem repetição.
 3. Um programa de teste pergunta a posição do cursor sem tela conectada e recebe resposta.
 4. Voltar com outro tamanho redesenha a CLI sem resto de texto.
-5. Vale para fechar a janela, `kill -9` na tela e queda de SSH. No WSL, vale também com todas as janelas fechadas por 5 minutos. [F] O `.wslconfig` do dono já tem `vmIdleTimeout=-1`; em outra máquina o WSL pode desligar, e o README deve dizer isso.
+5. Vale para fechar a janela, `kill -9` na tela e queda de SSH. No WSL, vale também com todas as janelas fechadas por 5 minutos. [F] Com `vmIdleTimeout=-1` no `.wslconfig` o WSL não desliga; sem isso pode desligar, e o README deve dizer isso.
 6. Outro usuário não conecta; `kill -9` no processo não deixa CLI órfã.
 
 Sinal de falha em uso: memória do processo crescendo sem parar, atraso ao digitar, dois processos vivos.

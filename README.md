@@ -1,21 +1,104 @@
+<div align="center">
+
 # Palco
 
-O Palco é um terminal que guarda várias sessões de Claude Code, Codex, OpenCode, Pi (`pi`), Antigravity (`agy`), shell ou outro comando numa janela só. Cada sessão tem um card na barra lateral. As sessões continuam vivas quando a janela fecha.
+**Um terminal para conduzir várias sessões de CLIs de agente numa janela só.**
 
-## Compilar e abrir (Linux e WSL)
+[![Release](https://img.shields.io/github/v/release/danielmalka/palco)](https://github.com/danielmalka/palco/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/danielmalka/palco/total)](https://github.com/danielmalka/palco/releases)
+[![Licença](https://img.shields.io/github/license/danielmalka/palco)](LICENSE)
+![Plataforma](https://img.shields.io/badge/plataforma-Linux%20%7C%20WSL-blue)
+[![Go](https://img.shields.io/github/go-mod/go-version/danielmalka/palco)](go.mod)
 
-Ainda não há pacote de instalação. É preciso ter Go 1.26 ou mais novo e `make`:
+[Baixar](https://github.com/danielmalka/palco/releases/latest) · [Instalar](#instalar) · [Configuração](docs/configuracao.md) · [Contribuir](CONTRIBUTING.md) · [Problemas e ideias](https://github.com/danielmalka/palco/issues)
+
+</div>
+
+O Palco guarda várias sessões de Claude Code, Codex, OpenCode, Pi (`pi`), Antigravity (`agy`), shell ou outro comando numa janela só. Cada sessão tem um card na barra lateral. As sessões continuam vivas quando a janela fecha.
+
+## Telas
+
+Imagens da própria interface, com dados fictícios.
+
+| Visão geral | Sessão |
+|---|---|
+| ![Aba Geral com o que precisa de você, sessões e atividade](docs/screenshots/visao-geral.png) | ![Sessão do Claude Code com os cards na barra lateral](docs/screenshots/sessao.png) |
+| **Tela dividida** | **Nova sessão** |
+| ![Codex e Claude Code lado a lado](docs/screenshots/tela-dividida.png) | ![Formulário de nova sessão com o ícone do seletor de pastas](docs/screenshots/nova-sessao.png) |
+| **Configurações** | |
+| ![Atalhos, dados extras e avisos](docs/screenshots/configuracoes.png) | |
+
+## Recursos
+
+- Um card por sessão, com o estado, o modelo, o contexto e as tarefas que a CLI informa.
+- Sessões em segundo plano: fechar a janela não encerra nada; depois de reiniciar o computador, você escolhe o que retomar.
+- Aba Geral com o que precisa de você, as sessões e a atividade recente.
+- Tela de aprovação com o diff ou o comando explicado (Claude Code e Codex). Ela nunca aprova nem nega por você.
+- Tela dividida em dois painéis, cópia de texto com o mouse, histórico com busca e atalhos configuráveis.
+- Aviso do sistema quando uma sessão precisa de você ou termina, também com a janela fechada.
+
+## Instalar
+
+Só Linux e WSL. O Palco não compila no macOS nem no Windows nativo.
+
+### Binário da release (linux/amd64)
 
 ```sh
-make build
-./bin/palco                  # abre a janela na aba Geral
-./bin/palco -- claude        # abre a janela com uma sessão nova
-./bin/palco --encerrar-tudo  # encerra todas as sessões
+base=https://github.com/danielmalka/palco/releases/latest/download
+curl -fLO $base/palco-linux-amd64.tar.gz -O $base/SHA256SUMS
+sha256sum -c SHA256SUMS
+tar -xzf palco-linux-amd64.tar.gz
+install -D palco-linux-amd64/palco ~/.local/bin/palco   # uma pasta do seu PATH
 ```
 
-No WSL, rode os mesmos comandos dentro da distribuição Linux. Para chamar só `palco`, copie `bin/palco` para uma pasta do seu `PATH`.
+### Compilar
 
-Os arquivos de controle ficam em `~/.palco`.
+Com Go 1.26 ou mais novo e `make`:
+
+```sh
+git clone https://github.com/danielmalka/palco
+cd palco
+make build                   # gera bin/palco
+```
+
+### Abrir
+
+```sh
+palco                  # abre a janela na aba Geral
+palco -- claude        # abre a janela com uma sessão nova
+palco --encerrar-tudo  # encerra todas as sessões
+```
+
+No WSL, rode os comandos dentro da distribuição Linux.
+
+## Requisitos
+
+- Linux ou WSL. As CLIs que você quiser usar, já instaladas e com login feito: o Palco não instala nenhuma.
+- Versões em que o estado, o modelo, o contexto e a aprovação foram testados (2026-12-28): Claude Code 2.1.358 e codex-cli 0.180.0. Outras versões podem abrir com "sem dado". OpenCode, Pi e Antigravity não têm versão testada registrada.
+- Para copiar com o mouse, um terminal que aceite OSC 52. O Palco foi testado no Windows Terminal e no `foot` (WSL).
+- Opcional: `zenity` (ou `kdialog`) para escolher a pasta numa janela do sistema.
+- Opcional, para avisos no Linux: `notify-send`; para som, `canberra-gtk-play` ou `paplay`. No WSL o Palco usa o `powershell.exe` do Windows.
+- No WSL, o Windows pode desligar a distribuição ociosa, e as sessões junto. `vmIdleTimeout=-1` no `.wslconfig` evita.
+
+## O que o Palco faz na sua máquina
+
+- **Processo em segundo plano.** A primeira abertura inicia um processo, sem terminal, que guarda as sessões e conversa com a janela por um socket em `~/.palco`, acessível só a você. Sem janela e sem sessão, ele sai.
+- **Arquivos.** Os dados do Palco ficam em `~/.palco` (socket, histórico, configuração). Nenhum arquivo de configuração do Claude Code ou do Codex é escrito nem alterado.
+- **Claude Code.** Na abertura, o Palco passa por `--settings` uma statusline e ganchos, só para aquela sessão. A sua statusline continua sendo chamada e os seus ganchos continuam rodando. Também define `PALCO_SESSION` (identificador da sessão) e, com as tarefas ligadas, `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
+- **Codex.** Passa por `-c` o título do terminal e a ferramenta de tarefas. O seu `notify` não é tocado.
+- **Leitura de arquivos de sessão.** Lê o arquivo de configuração do Claude Code para achar a sua statusline, o fim da transcrição para a tela de aprovação e o fim do arquivo de conversa do Codex para modelo, contexto, tarefas e pedidos.
+
+Se o seu comando já traz `--settings`, `--bare`, `--safe-mode` ou `--restricted`, ou se `CLAUDE_CODE_SAFE_MODE` ou `CLAUDE_CODE_SIMPLE` está definida, o Palco não passa nada ao Claude Code.
+
+`dados_extras = false` em `~/.palco/config.toml` desliga as opções passadas às CLIs. O detalhe de cada uma está em [docs/configuracao.md](docs/configuracao.md).
+
+## Desinstalar
+
+```sh
+palco --encerrar-tudo      # encerra as sessões e o processo em segundo plano
+rm ~/.local/bin/palco      # o binário, onde você o pôs
+rm -rf ~/.palco            # histórico e configuração (apaga de vez)
+```
 
 ## Depois de reiniciar o computador
 
@@ -174,3 +257,11 @@ Só uma sessão do Claude Code `ocioso` ou `terminou`, sem tarefa em segundo pla
 Um programa que morre dentro de um shell sem apagar o próprio relato deixa o card com o último estado. O card só se limpa se o shell marcar o prompt (OSC 133 A), se outro relato chegar ou com `reset`.
 
 Sessões abertas antes da atualização continuam no processo em segundo plano antigo e mostram "sem dado" até serem encerradas (`palco --encerrar-tudo`) e reabertas.
+
+## Contribuir
+
+Problemas e ideias vão para as [issues](https://github.com/danielmalka/palco/issues). Antes de mandar código, leia o [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licença
+
+[MIT](LICENSE). As licenças das dependências compiladas no binário estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

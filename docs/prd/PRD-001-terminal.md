@@ -2,18 +2,16 @@
 
 | Campo | Valor |
 |---|---|
-| Status | aprovado em 2026-12-27 |
+| Status | entregue em 2026-12-29 |
 | Responsável | dono do produto |
 | Criado / atualizado | 2026-12-27 / 2026-12-28 |
 | Tickets | nenhum ainda |
 
 ## 1. Problema
 
-O dono conduz várias sessões de CLIs de agente ao mesmo tempo. Hoje usa o herdr.
+Quem trabalha com várias sessões de CLIs de agente ao mesmo tempo precisa entender visualmente o que acontece em cada uma. Uma barra lateral de multiplexador não basta para isso.
 
-A barra lateral do herdr não deixa entender visualmente o que acontece em cada sessão. Palavras do dono: "O que mais me faz falta na barra lateral esquerda do herdr é entender visualmente o que está acontecendo."
-
-O herdr também não tem uma visão única do que foi feito, do que falta, do que espera aprovação e do histórico (fato, observado no herdr 0.9.5).
+Falta também uma visão única do que foi feito, do que falta, do que espera aprovação e do histórico.
 
 Antes de aprovar, o dono quer entender o que está aprovando.
 
@@ -28,12 +26,12 @@ O Palco é um aplicativo de terminal, escrito em Go, que roda dentro de qualquer
 - Antes de uma aprovação, o Palco mostra o diff ou o comando explicado e leva à sessão.
 - O histórico fica guardado entre dias.
 
-Usuários: nesta entrega, só o dono. Um time em computadores diferentes é futuro. O repositório é privado no início.
+Usuários: nesta entrega, só o dono. Um time em computadores diferentes é futuro.
 
 - Tela: sim, o produto é uma interface de terminal nova.
 - Mock: provou, em comportamento, o card B, as telas Geral, Sessão, Aprovar edição, Aprovar comando, Segundo plano, Histórico, Nova sessão, fechar, Configurações, vazio e 80 colunas. O card que precisa do dono pisca, e o dono aprovou esse efeito. Aprovado pelo dono em 2026-12-27. A versão final está em `docs/prototipo/`, preservada a pedido do dono como referência visual, não como base de código.
 - Referências: a busca por código foi barrada por um mod do ambiente. Não há sha.
-  - herdr, <https://github.com/ogulcancelik/herdr>, AGPL-3.0 ou comercial, versão 0.9.5 usada pelo dono, lido em 2026-12-27. Aproveitado: barra lateral com estado e sessão que sobrevive. Difere: não tem aba Geral, diff, comando explicado nem histórico. Não copiar código, por causa da AGPL.
+  - herdr, <https://github.com/ogulcancelik/herdr>, AGPL-3.0 ou comercial, versão 0.9.5, lido em 2026-12-27. Aproveitado: barra lateral com estado e sessão que sobrevive. Difere: não tem aba Geral, diff, comando explicado nem histórico. Não copiar código, por causa da AGPL.
   - TUIOS, <https://github.com/Gaurav-Gosain/tuios>, MIT, lido em 2026-12-27 (dados do repositório e resumos de busca). Aproveitado: caixa única de pendências e sessões que sobrevivem. Difere: é um gerenciador de janelas e responde aprovações ali. Não copiar código.
 
 ### 2.1 Fora de escopo
@@ -152,7 +150,7 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R25 Depois de reiniciar a máquina, o Palco deve listar as sessões que estavam abertas ou em segundo plano quando ela parou. O dono escolhe quais retomar. Sessões que o dono encerrou, ou cuja CLI já tinha saído, ficam só no histórico.
 - R26 O Palco não deve retomar sessão sozinho.
 - R27 Quando a CLI não permite retomar a conversa, a lista deve dizer isso antes de abrir uma sessão nova.
-- R57 Ao retomar, o Palco deve repetir, da abertura da sessão, só o nome que o dono digitou. O `dh-orc` volta completo; opções escritas à mão se perdem. A pasta e o identificador da conversa dizem onde e o que retomar.
+- R57 Ao retomar, o Palco deve repetir, da abertura da sessão, só o nome que o dono digitou. Um apelido do shell volta completo; opções escritas à mão se perdem. A pasta e o identificador da conversa dizem onde e o que retomar.
 - R28 Fechar uma sessão que trabalha ou espera o dono deve pedir confirmação: segundo plano, encerrar ou cancelar.
 - R29 Só o usuário dono das sessões deve conseguir ler ou controlar o processo em segundo plano.
 
@@ -163,7 +161,7 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R32 Na tela de sessão, toda tecla que não é o prefixo deve ir para a CLI.
 - R33 Apertar o prefixo duas vezes deve enviar essa tecla à CLI.
 - R34 O prefixo e todos os atalhos devem ser editáveis, inclusive o de busca no histórico.
-- R35 O prefixo padrão é `ctrl+]`. O dono confirmou que a tecla chega ao terminal no teclado dele (`cat -v` mostrou `^]`).
+- R35 O prefixo padrão é `ctrl+]`. A tecla chega ao terminal (`cat -v` mostra `^]`).
 - R36 O Palco deve avisar quando duas ações usam a mesma tecla, ou quando o prefixo está na lista fixa de atalhos de tmux, shell, Claude Code e Codex.
 - R37 Valor inválido na configuração não deve impedir o Palco de abrir. Ele usa o padrão e avisa qual valor ignorou.
 - R38 O aviso "precisa de você" deve ter três opções: notificação do sistema (padrão), som ou nada.
@@ -262,13 +260,13 @@ O desenho não deve travar o que vem depois. Ele deve evitar:
 - A40 Quando a prova 1 falha sobre o Bubble Tea v2, então a construção para e o dono decide, sem trocar de tecnologia antes. [requirement]
 - A41 Quando a `charm.land/cvt` passa os 10 itens no teste à mão, então o Palco usa `charm.land/cvt`. [requirement]
 - A42 Quando uma sessão termina e o dono não está olhando para ela, então o aviso escolhido sai, também com a janela fechada; com o aviso de término desligado, não sai, e o "precisa de você" continua. [requirement]
-- A43 Quando o dono retoma uma sessão aberta com `dh-orc`, então o Palco abre o mesmo apelido, na mesma pasta e conversa, e opção digitada à mão não volta. [requirement]
+- A43 Quando o dono retoma uma sessão aberta por um apelido do shell, então o Palco abre o mesmo apelido, na mesma pasta e conversa, e opção digitada à mão não volta. [requirement]
 
 ## Medida de sucesso
 
-- Sucesso: duas semanas de trabalho real do dono no Palco, sem precisar voltar ao herdr.
-- Se ele voltar ao herdr, o motivo é registrado antes de qualquer função nova.
-- Alerta: o dono já removeu um painel do dh porque não o usou. A aba Geral precisa levar a uma ação.
+- Sucesso: duas semanas de trabalho real no Palco, sem precisar voltar à ferramenta anterior.
+- Se houver volta à ferramenta anterior, o motivo é registrado antes de qualquer função nova.
+- Alerta: um painel sem uso acaba removido. A aba Geral precisa levar a uma ação.
 
 ## 4. Docs
 
@@ -288,8 +286,8 @@ O produto é novo. A primeira entrega cria ou atualiza:
 
 | Alternativa | Por que não |
 |---|---|
-| Ficar só com o herdr | não mostra o que o dono quer entender |
-| Plugin ou script sobre o herdr | o dono quer um produto novo e personalizado |
+| Ficar com um multiplexador existente | não mostra o que o dono quer entender |
+| Plugin ou script sobre um multiplexador | o dono quer um produto novo e personalizado |
 | Evoluir o dh | o dono decidiu por produto separado |
 | Fork do Windows Terminal | o app deve rodar em qualquer terminal |
 | Responder aprovações na aba Geral | o dono escolheu responder na sessão |
@@ -316,3 +314,86 @@ O produto é novo. A primeira entrega cria ou atualiza:
 ### Decisões pendentes
 
 Nenhuma.
+
+## Resumo executado
+
+Fechado em 2026-12-29 por decisão do dono: a etapa de duas semanas de uso não foi feita e fica dispensada. O dono registrou que o uso do dia já valida a entrega para ele. Os números abaixo vêm do registro de evidência de regras de 2026-12-29 (estado do PR #18) e das PRs #20, #22 e #24, lidas no diff. A suíte não foi rodada nesta rodada, e o CI do `main` não foi consultado.
+
+- **Entregue:** no Linux e no WSL, o terminal em Go com cards de sessão, aba Geral, aprovação que mostra diff ou comando explicado sem responder por conta própria, sessões que sobrevivem à janela, retomada após reinício por escolha do dono, histórico em `~/.palco` e avisos; a divisão de tela, a escolha de pasta e a cópia com o mouse vieram depois, fora do texto deste PRD.
+
+- **Regras:** nenhuma regra está Não honrada. Das 57, 52 estão honradas com evidência, 1 foi julgada pelo dono e 4 não se aplicam. Cada veredito abaixo cita o teste ou o registro que o sustenta.
+
+| R | Veredito | Evidência |
+|---|---|---|
+| R1 | Honrada, julgada pelo dono | `docs/tecnologia.md`, resultados de 2026-12-28. A ordem não foi provada pelo git: o resultado entrou nos docs no commit 55d492f e o teste automático da prova entrou no ecc86be, depois da primeira entrega de código |
+| R2 | Honrada | `ui/screens_test` TestNewSession; `session/clis_test` TestPiAndAntigravity; manual com claude, pi, agy e bash |
+| R3 | Honrada | `cmd/palco/statusline_test` TestModelAndContextEndToEnd; `tasks_test` TestCodexEndToEnd, TestClaudeTasksEndToEnd; `terminal/cvtterm/status_test` TestStatusQuery. OpenCode fica para depois, como diz a regra |
+| R4 | Honrada | `ui/cards_test` TestCards; `status_test` TestStateOnTheCard |
+| R5 | Honrada | `ui/cards_test` TestPhraseWrap |
+| R6 | Honrada | `ui/tasks_test` TestProgressAndTasks; `context_test` TestModelAndContext |
+| R7 | Honrada | `ui/tasks_test` TestProgressAndTasks |
+| R8 | Honrada | `ui/cards_test` TestCards; `context_test` TestModelAndContext ("--" em 80 colunas) |
+| R9 | Honrada | `ui/status_test` TestStateOnTheCard |
+| R10 | Honrada | `ui/status_test` TestCardThatNeedsTheOwner |
+| R11 | Honrada | `provider/provider_test` TestTopic; `go.mod` sem cliente de modelo (ausência verificada por leitura) |
+| R12 | Honrada | `session/window_test` TestNothingLeavesWithControlSequences; `ui/cards_test` TestHostileNamesAndSizes; `overview_test` TestOverviewHostileNote |
+| R13 | Honrada | `ui/cards_test` TestCards; `clis_test` TestPiAndAntigravityOnScreen |
+| R14 | Honrada | `cmd/palco/approval_test` TestApprovalEndToEnd; `ui/approval_test` TestApprovalEnterGoesToTheSession, TestApprovalScrollsAndSendsNothing; `provider` TestPermissionHookSaysNothing; teste manual com Claude Code e Codex |
+| R15 | Honrada | `ui/approval_test` TestApprovalOfAnEditAndOfOtherTools, TestApprovalSaysWhatHappensToAFile; `codexsession` TestPending |
+| R16 | Honrada | `explain` TestCommandKeepsEveryByte, TestCommandParts, TestSameWordsAsBash; `ui` TestApprovalOfACommand |
+| R17 | Honrada | `explain` TestCommandParts, TestUnknownHasANote, TestOnlyWhatIsAllowed |
+| R18 | Honrada | `explain` TestCommandRefuses, TestZshReadsAnotherThing; `ui` TestApprovalHidesNothing |
+| R19 | Honrada | `explain` TestDangersSeesThroughDisguises, TestMoreDangers, TestCommentsOnlyAddAlerts; `ui` TestApprovalShowsAlertsFirst |
+| R20 | Honrada | `explain` TestDangersQuiet, TestNoteWithoutPromise |
+| R21 | Honrada | texto fixo em `ui/approval.go`; `ui` TestApprovalOfACommand; visto na tela em teste manual |
+| R22 | Honrada | `cmd/palco/main_test` TestSessionsAcrossWindows; manual |
+| R23 | Honrada | `cmd/palco/screen_test` TestConnectionDropped, TestOuterTerminalGone; `tests/prova1/drop_test` TestReconectarConexaoCai |
+| R24 | Honrada | `ui/screens_test` TestBackground; manual |
+| R25 | Honrada, com limite | `session/resume_test` TestResume, TestEndBeforeShutdownIsInterrupted; `history_test` TestHistory; manual com kill -9. Reinício real da máquina não rodado |
+| R26 | Honrada | `session/resume_test` TestResume; `ui/past_test` TestPastScreen |
+| R27 | Honrada | `ui/past_test` TestPastScreen; manual |
+| R28 | Honrada | `ui/screens_test` TestConfirmClose; `status_test` TestClosingACalmSession |
+| R29 | Honrada, com limite | `session/hostile_test` TestProcessRefusesAnotherUser, TestScreenSendsNothingToAnotherUser; `platform` TestPrepareDirAndSocketModes. Teste com outro usuário real ficou SKIP |
+| R30 | Honrada, não reverificada após #20 e #24 | `ui/model_test` TestPrefix; `screens_test` TestEndedTakesNoKeyWithoutPrefix |
+| R31 | Honrada, não reverificada após #20 e #24 | `ui/overview_test` TestOverviewKeys; `history_test` TestHistoryScreen, TestSettingsScreen |
+| R32 | Honrada, com exceção registrada | `ui/model_test` TestKeysKeepModifiers; `cmd/palco` TestScreenEndToEnd. Exceção: pausa de 300 ms nas teclas depois de troca de foco não pedida (`ui/quiet_test` TestPauseOnUnaskedChange), decidida pelo dono no ADR-003 |
+| R33 | Honrada, não reverificada após #20 e #24 | `ui/model_test` TestPrefix; `cmd/palco` TestScreenEndToEnd |
+| R34 | Honrada | `history_test` TestSettingsScreen; `config/save_test` |
+| R35 | Honrada | `config/save_test` TestDefaults |
+| R36 | Honrada | `config/save_test` TestConflicts, TestShellPrefixes, TestCommonKeysAreNoPrefix; manual |
+| R37 | Honrada | `config/save_test` TestBadValuesAreIgnoredOneByOne; manual |
+| R38 | Honrada | `session/notify_test` TestNotice (sistema e som; o silêncio de "nada" em teste próprio); `platform` TestNotifyCommand; `config_test` |
+| R39 | Honrada | `ui/cards_test` TestCards, TestStatusLine |
+| R40 | Honrada | `session/history_test` TestHistory; manual |
+| R41 | Honrada | `history_test` TestHistory; `platform` TestPrepareDirAndSocketModes; manual (0700 e 0600) |
+| R42 | Honrada | `history_test` TestSettingsScreen; manual |
+| R43 | Honrada | `session/history_test` TestHistory |
+| R44 | Honrada | `history_test` TestHistory; `resume_test` TestResume; manual (busca em `~/.palco`) |
+| R45 | Honrada | `history_test` TestHistory, TestClaudeTitleIsKeptWhileRunning |
+| R46 | Honrada | manual no WSL com clone limpo. CI em Ubuntu não consultado nesta rodada |
+| R47 | Honrada | `ui` TestApprovalOfACommand; `codexsession` TestPending; `session` TestBound |
+| R48 | Honrada, com limite | `session/notify_test` TestNotice. O mecanismo com a janela fechada foi provado no WSL2 em 2026-12-28 (`docs/tecnologia.md`, "Aviso com a janela fechada"). O aviso disparado pelo próprio binário ponta a ponta não foi rodado |
+| R49 | Não se aplica | nenhum arquivo de CLI é alterado. O dono decidiu, em 2026-12-28, que as opções entram na abertura sem tela de ok (`docs/tecnologia.md`). Esta decisão difere do texto de R49, que pede o ok, e a regra não foi reescrita |
+| R50 | Não se aplica | o mesmo motivo de R49 |
+| R51 | Não se aplica | o mesmo motivo de R49 |
+| R52 | Honrada | `history/history_test` TestFileIsKept |
+| R53 | Honrada | `go.mod` e build com Bubble Tea v2 |
+| R54 | Não se aplica | a condição não ocorreu: a prova 1 passou com `charm.land/cvt` |
+| R55 | Honrada | `cmd/palco/window_test` TestBinaryLeavesTuiosOut; escolha da `cvt` em `docs/tecnologia.md` |
+| R56 | Honrada | `session/notify_test` TestNoticeOfTheEnd, TestNoticeOfASessionShownButNotWatched, TestNoNoticeOfWhatTheOwnerCloses |
+| R57 | Honrada, não reverificada após #22 | `session/resume_test` TestResume |
+
+Vale reverificar, antes de confiar nelas de novo: R2 (escolha de pasta, PR #22), R12 e R32 (seleção com o mouse, PR #24), R25 e R57 (`platform/alias.go`, PR #22), e R30 a R33 (divisão de tela, PRs #20 e #24).
+
+- **Tickets:** não havia tickets no PRD ("nenhum ainda"). As entregas foram feitas por PR. Estado das issues não consultado, porque o clone não tem remoto do GitHub.
+
+| Ticket | Lane | Veredito | Evidência |
+|---|---|---|---|
+| Issue #16, divisão de tela | não informada | não verificado; o commit diz "Closes #16" | PR #20, commit 706992c, `docs/adr/ADR-003-dividir-tela.md` |
+| Issue #17, pasta pela caixa do sistema | não informada | não verificado; o commit diz "Closes #17" | PR #22, commit 4d62802 |
+| Issue #21, copiar com o mouse | não informada | não verificado; o commit diz "Closes #21" | PR #24, commit 47dbecb |
+| Issue #19, até 4 painéis | não informada | em aberto, fora desta entrega | ADR-003 |
+
+- **Docs:** nesta rodada, só este PRD foi alterado. Na árvore de 47dbecb existem `README.md`, `docs/configuracao.md`, `docs/tecnologia.md`, `AGENTS.md`, `docs/adr/` com ADR-001 a ADR-003 e `docs/prototipo/`, este como referência visual. As cinco divergências listadas no registro de 2026-12-29 foram dadas como corrigidas na PR #18; não foram reconferidas nesta rodada.
+
+- **Fora de escopo:** os sete itens da seção 2.1 não aparecem nos commits lidos: motor do dh, trabalho em time, Windows e macOS, responder aprovação pela aba Geral, texto das conversas no histórico, modelo extra e painel de arquivos. Ficaram pendentes: OpenCode (R3), reinício real da máquina e teste com outro usuário (R25, R29), aviso ponta a ponta com a janela fechada (R48), e a issue #19. As duas semanas de uso e a medida de sucesso foram dispensadas pelo dono em 2026-12-29.
