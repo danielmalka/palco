@@ -306,8 +306,8 @@ func TestAliasOfASlowShell(t *testing.T) {
 	eachShell(t, func(t *testing.T, o aliasOwner) {
 		c, _ := aliasScreen(t)
 		o.program("tool")
-		o.start(`sleep 4`, `alias dh-slow='tool'`)
-		c.send(o.open("dh-slow"))
+		o.start(`sleep 4`, `alias slow-tool='tool'`)
+		c.send(o.open("slow-tool"))
 		c.until(protocol.TypeOpened)
 		waitFor(t, "the program", func() bool { return o.has("got") })
 	})
