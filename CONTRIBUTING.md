@@ -8,7 +8,7 @@ Abra uma [issue](https://github.com/danielmalka/palco/issues). Antes, veja se j�
 - sistema (distribuição Linux ou WSL) e terminal;
 - a versão do Palco (release ou commit) e a da CLI envolvida (`claude --version`, `codex --version`).
 
-Não cole segredos, tokens nem conversas privadas. Se o problema for de segurança, não publique os detalhes: abra uma issue pedindo um canal privado.
+Não cole segredos, tokens nem conversas privadas. Falha de segurança não vai em issue: relate em privado por **Security → Report a vulnerability**, no GitHub do repositório.
 
 ## Sugerir uma melhoria
 
