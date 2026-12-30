@@ -163,25 +163,48 @@ const minContrast = 1.6
 
 // unreadable reports that text of that style does not show: concealed, or too
 // close to the color behind it. A color not set is the one of the outer
-// terminal.
+// terminal. With a hue of the palette only the same color is unreadable: each
+// terminal draws its own, far from the nominal one, as the blue of a folder.
 func (m *model) unreadable(st uv.Style) bool {
 	if st.Attrs&uv.AttrConceal != 0 {
 		return true
 	}
-	fg, ok := luminance(st.Fg, m.fg)
-	bg, known := luminance(st.Bg, m.bg)
-	return ok && known && (max(fg, bg)+0.05)/(min(fg, bg)+0.05) < minContrast
+	fg, ok := resolved(st.Fg, m.fg)
+	bg, known := resolved(st.Bg, m.bg)
+	if !ok || !known {
+		return false
+	}
+	if hue(st.Fg) || hue(st.Bg) {
+		r, g, b, _ := fg.RGBA()
+		r2, g2, b2, _ := bg.RGBA()
+		return r == r2 && g == g2 && b == b2
+	}
+	l, l2 := luminance(fg), luminance(bg)
+	return (max(l, l2)+0.05)/(min(l, l2)+0.05) < minContrast
 }
 
-// luminance is that of c, or of unset, a #rrggbb that may not be known.
-func luminance(c color.Color, unset string) (float64, bool) {
-	if c == nil {
-		v, err := strconv.ParseUint(strings.TrimPrefix(unset, "#"), 16, 32)
-		if err != nil {
-			return 0, false
-		}
-		c = rgb(uint32(v))
+// hue reports one of the colored entries of the palette, 1 to 6 and 9 to 14.
+func hue(c color.Color) bool {
+	i := -1
+	switch c := c.(type) {
+	case ansi.BasicColor:
+		i = int(c)
+	case ansi.IndexedColor:
+		i = int(c)
 	}
+	return i >= 1 && i <= 6 || i >= 9 && i <= 14
+}
+
+// resolved is c, or unset, a #rrggbb that may not be known.
+func resolved(c color.Color, unset string) (color.Color, bool) {
+	if c != nil {
+		return c, true
+	}
+	v, err := strconv.ParseUint(strings.TrimPrefix(unset, "#"), 16, 32)
+	return rgb(uint32(v)), err == nil
+}
+
+func luminance(c color.Color) float64 {
 	linear := func(v uint32) float64 {
 		s := float64(v) / 0xffff
 		if s <= 0.04045 {
@@ -190,7 +213,7 @@ func luminance(c color.Color, unset string) (float64, bool) {
 		return math.Pow((s+0.055)/1.055, 2.4)
 	}
 	r, g, b, _ := c.RGBA()
-	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b), true
+	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
 }
 
 // The tags of England, Scotland and Wales, each ended.
@@ -207,19 +230,22 @@ func unseen(s string) string {
 	for i := 0; i < len(s); {
 		r, n := utf8.DecodeRuneInString(s[i:])
 		i += n
-		next, _ := utf8.DecodeRuneInString(s[i:])
+		next, size := utf8.DecodeRuneInString(s[i:])
+		written, _ := utf8.DecodeLastRuneInString(b.String())
 		switch {
 		case r == 0x1f3f4:
 			tags := flagTags.FindString(s[i:])
 			b.WriteRune(r)
 			b.WriteString(tags)
 			i += len(tags)
-		case r == 0x200d && pictured(last) && pictured(next) ||
-			(r == 0xfe0f || r == 0xfe0e) && (pictured(last) || next == 0x20e3):
+		case r == 0x200d && pictured(last) && size > 0 && pictured(next) ||
+			(r == 0xfe0f || r == 0xfe0e) && written != 0xfe0f && written != 0xfe0e && // one only
+				(pictured(last) || next == 0x20e3):
 			b.WriteRune(r)
 			continue // last stays
 		case r == 0x2800 || r != ' ' && unicode.Is(unicode.Zs, r):
-			b.WriteByte(' ')
+			r = ' '
+			b.WriteRune(r)
 		case !unicode.IsGraphic(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
 			continue
 		default:

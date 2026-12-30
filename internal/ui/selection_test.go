@@ -186,6 +186,9 @@ func TestHiddenTextIsNotCopied(t *testing.T) {
 		"stacked":       {"a\uFE00\uFE0F\uFE0Fb\u034Fc\u3164d", "abcd"},
 		"blank space":   {"a\u00a0b\u2800c", "a b c"},
 		"emoji":         {"\u2764\uFE0F \U0001F468\u200D\U0001F469 1\uFE0F\u20E3", "\u2764\uFE0F \U0001F468\u200D\U0001F469 1\uFE0F\u20E3"},
+		"palette blue":  {"\x1b[34mdir\x1b[0m \x1b[38;5;4msub\x1b[0m \x1b[30;44mtab\x1b[0m", "dir sub tab"},
+		"same palette":  {"a\x1b[34;44mrm\x1b[0mb", "a  b"},
+		"selector run":  {"\u2502\uFE0F\uFE0E\uFE0Fa \u2764\uFE0F\u200D\U0001F525", "\u2502\uFE0Fa \u2764\uFE0F\u200D\U0001F525"},
 		"flag of wales": {"\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007Fb", "\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007Fb"},
 	} {
 		m, _ := shown(t)
@@ -236,5 +239,13 @@ func TestClickKeepsItsModifier(t *testing.T) {
 	got := f.take()
 	if len(got) != 2 || got[0].Mouse.Mod != int(tea.ModAlt) {
 		t.Errorf("sent %+v", got)
+	}
+}
+
+func TestUnseenEdges(t *testing.T) {
+	for in, want := range map[string]string{"\U0001F600\u200D": "\U0001F600", "\u2800\uFE0F": " "} {
+		if got := unseen(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }
