@@ -1,11 +1,14 @@
 package ui
 
 import (
-	"fmt"
 	"image/color"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -147,40 +150,84 @@ func (m *model) selected(s *selection) string {
 			}
 			x += width
 		}
-		out = append(out, strings.TrimRight(protocol.Clean(unseen(text.String())), " "))
+		out = append(out, strings.TrimRight(unseen(text.String()), " "))
 	}
 	// No newline at the end: pasted in a shell, it would run the line.
 	return strings.TrimRight(strings.Join(out, "\n"), "\n")
 }
 
-// unreadable reports that text of that style does not show: concealed, or of the
-// color behind it. A color not set is the one of the outer terminal.
+// minContrast is the least, as WCAG measures it, for text to be taken as seen:
+// enough for the gray of a hint. The colors of the palette are nominal, so one
+// drawn as the background may not be equal to it here.
+const minContrast = 1.6
+
+// unreadable reports that text of that style does not show: concealed, or too
+// close to the color behind it. A color not set is the one of the outer
+// terminal.
 func (m *model) unreadable(st uv.Style) bool {
-	hex := func(c color.Color, unset string) string {
-		if c == nil {
-			return unset
-		}
-		r, g, b, _ := c.RGBA()
-		return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+	if st.Attrs&uv.AttrConceal != 0 {
+		return true
 	}
-	fg := hex(st.Fg, m.fg)
-	return st.Attrs&uv.AttrConceal != 0 || fg != "" && fg == hex(st.Bg, m.bg)
+	fg, ok := luminance(st.Fg, m.fg)
+	bg, known := luminance(st.Bg, m.bg)
+	return ok && known && (max(fg, bg)+0.05)/(min(fg, bg)+0.05) < minContrast
 }
 
-// Characters that take no place on screen and can carry text: the variation
-// selectors of the supplement and the tags. The tags stay in the flags of
-// England, Scotland and Wales, the ones Unicode recommends.
-var unseenRunes = regexp.MustCompile("\U0001F3F4\U000E0067\U000E0062" +
-	"(?:\U000E0065\U000E006E\U000E0067|\U000E0073\U000E0063\U000E0074|\U000E0077\U000E006C\U000E0073)" +
-	"\U000E007F|[\\x{E0000}-\\x{E007F}\\x{E0100}-\\x{E01EF}]")
-
-func unseen(s string) string {
-	return unseenRunes.ReplaceAllStringFunc(s, func(found string) string {
-		if strings.HasPrefix(found, "\U0001F3F4") {
-			return found
+// luminance is that of c, or of unset, a #rrggbb that may not be known.
+func luminance(c color.Color, unset string) (float64, bool) {
+	if c == nil {
+		v, err := strconv.ParseUint(strings.TrimPrefix(unset, "#"), 16, 32)
+		if err != nil {
+			return 0, false
 		}
-		return ""
-	})
+		c = rgb(uint32(v))
+	}
+	linear := func(v uint32) float64 {
+		s := float64(v) / 0xffff
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	r, g, b, _ := c.RGBA()
+	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b), true
+}
+
+// The tags of England, Scotland and Wales, each ended.
+var flagTags = regexp.MustCompile("^\U000E0067\U000E0062" +
+	"(?:\U000E0065\U000E006E\U000E0067|\U000E0073\U000E0063\U000E0074|\U000E0077\U000E006C\U000E0073)\U000E007F")
+
+// unseen drops what a screen does not show and can carry text, by the criteria
+// of protocol.Reveal; a blank of another kind becomes a space. Emoji stay.
+func unseen(s string) string {
+	// pictured reports a rune that an emoji selector or joiner may follow.
+	pictured := func(r rune) bool { return r > 0x7f && unicode.In(r, unicode.So, unicode.Sk, unicode.Sm, unicode.Po) }
+	var b strings.Builder
+	var last rune // the one before, emoji selectors aside
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		i += n
+		next, _ := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == 0x1f3f4:
+			tags := flagTags.FindString(s[i:])
+			b.WriteRune(r)
+			b.WriteString(tags)
+			i += len(tags)
+		case r == 0x200d && pictured(last) && pictured(next) ||
+			(r == 0xfe0f || r == 0xfe0e) && (pictured(last) || next == 0x20e3):
+			b.WriteRune(r)
+			continue // last stays
+		case r == 0x2800 || r != ' ' && unicode.Is(unicode.Zs, r):
+			b.WriteByte(' ')
+		case !unicode.IsGraphic(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+			continue
+		default:
+			b.WriteRune(r)
+		}
+		last = r
+	}
+	return b.String()
 }
 
 // highlight is line y of the pane of id with what is selected in reverse.

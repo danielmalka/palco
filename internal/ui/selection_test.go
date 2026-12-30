@@ -176,15 +176,20 @@ func TestHiddenTextIsNotCopied(t *testing.T) {
 	for name, c := range map[string]struct{ line, want string }{
 		"conceal":       {"a\x1b[8mrm\x1b[28mb", "a  b"},
 		"same colors":   {"a\x1b[31;41mrm\x1b[0mb", "a  b"},
-		"default bg":    {"a\x1b[38;2;16;16;16mrm\x1b[0mb", "a  b"},
+		"default bg":    {"a\x1b[38;2;12;12;12mrm\x1b[0mb", "a  b"},
 		"default fg":    {"a\x1b[48;2;240;240;240mrm\x1b[0mb", "a  b"},
 		"selectors":     {"a\U000E0100\U000E01EFb", "ab"},
 		"stray tags":    {"a\U000E0072\U000E006Db", "ab"},
 		"made up flag":  {"\U0001F3F4\U000E0072\U000E006D\U000E007Fb", "\U0001F3F4b"},
+		"palette black": {"a\x1b[30mrm\x1b[0mb", "a  b"},
+		"hint gray":     {"\x1b[90mdica\x1b[0m \x1b[38;2;78;78;78mhint\x1b[0m", "dica hint"},
+		"stacked":       {"a\uFE00\uFE0F\uFE0Fb\u034Fc\u3164d", "abcd"},
+		"blank space":   {"a\u00a0b\u2800c", "a b c"},
+		"emoji":         {"\u2764\uFE0F \U0001F468\u200D\U0001F469 1\uFE0F\u20E3", "\u2764\uFE0F \U0001F468\u200D\U0001F469 1\uFE0F\u20E3"},
 		"flag of wales": {"\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007Fb", "\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007Fb"},
 	} {
 		m, _ := shown(t)
-		m.fg, m.bg = "#f0f0f0", "#101010"
+		m.fg, m.bg = "#f0f0f0", "#0c0c0c"
 		a := m.views()[0].area
 		m.lines("S", c.line)
 		if got := drag(m, cell{a.x, a.y}, cell{a.x + 10, a.y}); got != c.want {
