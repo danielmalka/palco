@@ -9,7 +9,7 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Melh
 - Sessões à esquerda; à direita, a aba geral ou a CLI da sessão. O motor que conduz as etapas vem depois. Trabalho em time, em computadores diferentes, é futuro.
 - Claude Code e Codex têm estado completo primeiro; OpenCode em seguida. Qualquer outra CLI abre.
 - A sessão continua em segundo plano quando a janela fecha e pode ser resgatada.
-- Linux e WSL primeiro; Windows e macOS no futuro.
+- Só Linux (nativo e WSL).
 - `docs/prototipo/` é referência de tela, não base de código.
 
 ## Arquitetura
@@ -20,7 +20,9 @@ Terminal próprio, em Go, para conduzir várias sessões de CLIs de agente. Melh
 - Tela em Bubble Tea v2.
 - O terminal embutido é a `charm.land/cvt`; a `tuios.dev/vt` fica só nos testes.
 - O Palco abre pseudoterminal só por `internal/platform/open.go`. A `creack/pty` v1.1.24 podia abrir `/dev/pts/0`, o terminal de outro programa, no lugar do novo, e não volta ao projeto. Os testes de regressão que garantem isso não podem ser removidos, pulados nem enfraquecidos.
-- O que é próprio de cada CLI fica em `internal/provider` (e na leitura dos arquivos dela), separado das telas; uma CLI nova é provada em execução antes do código.
+- O que é próprio de cada CLI fica em `internal/provider` (e na leitura dos arquivos dela), separado das telas; uma CLI nova é provada em execução antes do código. Essa prova não muda nenhum arquivo de configuração do usuário nem lê ou copia credencial; as escutas entram só por opção na abertura.
+- Só `internal/platform` importa `syscall`, `os/signal` e `golang.org/x/sys`, e nenhum código de produção importa `log` (`TestSystemCallsAndLogging`).
+- `internal/ui` só conhece a conexão: não depende, nem indiretamente, de `internal/platform`, `internal/session`, `internal/terminal/` nem das bibliotecas de emulação (`TestImports`).
 - Até 100 sessões abertas por vez, somando a barra e o segundo plano.
 
 ## Segurança e dados
