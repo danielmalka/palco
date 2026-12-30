@@ -138,7 +138,7 @@ Um processo solto (`setsid`, sem terminal, só com `HOME` e `LANG` no ambiente, 
 
 - `detachedEnv` não mudou. O aviso aponta `WSL_INTEROP` para `/run/WSL/1_interop`, o socket do init da distribuição, que não depende do terminal de nenhuma janela.
 - A primeira chamada sem `WSL_INTEROP` falhou uma vez (`UtilAcceptVsock: accept4 failed 110`) e as nove seguintes passaram. Por isso o Palco tenta uma segunda vez quando o comando falha.
-- Não provado: fechar de fato a janela do Windows Terminal que iniciou o processo, o som, e o caminho do Linux (`notify-send` e tocadores não existem nesta máquina).
+- Não provado: fechar de fato a janela do Windows Terminal que iniciou o processo, o som, e o caminho do Linux (`notify-send` e tocadores não existiam no ambiente da prova).
 
 ## Avisos no WSL (2026-12-28)
 

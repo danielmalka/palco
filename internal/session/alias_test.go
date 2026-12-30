@@ -86,8 +86,8 @@ func TestAliasOpensWhatItSays(t *testing.T) {
 	eachShell(t, func(t *testing.T, o aliasOwner) {
 		c, _ := aliasScreen(t)
 		o.program("claude")
-		o.start(`alias dh-orc="claude --one 'two words' ~/x"`)
-		c.send(o.open("dh-orc", "extra", "$HOME;"))
+		o.start(`alias my-claude="claude --one 'two words' ~/x"`)
+		c.send(o.open("my-claude", "extra", "$HOME;"))
 		id := c.until(protocol.TypeOpened).ID
 		list := c.until(protocol.TypeSessions).Sessions
 		if len(list) != 1 || list[0].ID != id || list[0].Program != "claude" {

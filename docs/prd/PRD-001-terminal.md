@@ -9,11 +9,9 @@
 
 ## 1. Problema
 
-O dono conduz várias sessões de CLIs de agente ao mesmo tempo. Hoje usa o herdr.
+Quem trabalha com várias sessões de CLIs de agente ao mesmo tempo precisa entender visualmente o que acontece em cada uma. Uma barra lateral de multiplexador não basta para isso.
 
-A barra lateral do herdr não deixa entender visualmente o que acontece em cada sessão. Palavras do dono: "O que mais me faz falta na barra lateral esquerda do herdr é entender visualmente o que está acontecendo."
-
-O herdr também não tem uma visão única do que foi feito, do que falta, do que espera aprovação e do histórico (fato, observado no herdr 0.9.5).
+Falta também uma visão única do que foi feito, do que falta, do que espera aprovação e do histórico.
 
 Antes de aprovar, o dono quer entender o que está aprovando.
 
@@ -28,12 +26,12 @@ O Palco é um aplicativo de terminal, escrito em Go, que roda dentro de qualquer
 - Antes de uma aprovação, o Palco mostra o diff ou o comando explicado e leva à sessão.
 - O histórico fica guardado entre dias.
 
-Usuários: nesta entrega, só o dono. Um time em computadores diferentes é futuro. O repositório é privado no início.
+Usuários: nesta entrega, só o dono. Um time em computadores diferentes é futuro.
 
 - Tela: sim, o produto é uma interface de terminal nova.
 - Mock: provou, em comportamento, o card B, as telas Geral, Sessão, Aprovar edição, Aprovar comando, Segundo plano, Histórico, Nova sessão, fechar, Configurações, vazio e 80 colunas. O card que precisa do dono pisca, e o dono aprovou esse efeito. Aprovado pelo dono em 2026-12-27. A versão final está em `docs/prototipo/`, preservada a pedido do dono como referência visual, não como base de código.
 - Referências: a busca por código foi barrada por um mod do ambiente. Não há sha.
-  - herdr, <https://github.com/ogulcancelik/herdr>, AGPL-3.0 ou comercial, versão 0.9.5 usada pelo dono, lido em 2026-12-27. Aproveitado: barra lateral com estado e sessão que sobrevive. Difere: não tem aba Geral, diff, comando explicado nem histórico. Não copiar código, por causa da AGPL.
+  - herdr, <https://github.com/ogulcancelik/herdr>, AGPL-3.0 ou comercial, versão 0.9.5, lido em 2026-12-27. Aproveitado: barra lateral com estado e sessão que sobrevive. Difere: não tem aba Geral, diff, comando explicado nem histórico. Não copiar código, por causa da AGPL.
   - TUIOS, <https://github.com/Gaurav-Gosain/tuios>, MIT, lido em 2026-12-27 (dados do repositório e resumos de busca). Aproveitado: caixa única de pendências e sessões que sobrevivem. Difere: é um gerenciador de janelas e responde aprovações ali. Não copiar código.
 
 ### 2.1 Fora de escopo
@@ -152,7 +150,7 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R25 Depois de reiniciar a máquina, o Palco deve listar as sessões que estavam abertas ou em segundo plano quando ela parou. O dono escolhe quais retomar. Sessões que o dono encerrou, ou cuja CLI já tinha saído, ficam só no histórico.
 - R26 O Palco não deve retomar sessão sozinho.
 - R27 Quando a CLI não permite retomar a conversa, a lista deve dizer isso antes de abrir uma sessão nova.
-- R57 Ao retomar, o Palco deve repetir, da abertura da sessão, só o nome que o dono digitou. O `dh-orc` volta completo; opções escritas à mão se perdem. A pasta e o identificador da conversa dizem onde e o que retomar.
+- R57 Ao retomar, o Palco deve repetir, da abertura da sessão, só o nome que o dono digitou. Um apelido do shell volta completo; opções escritas à mão se perdem. A pasta e o identificador da conversa dizem onde e o que retomar.
 - R28 Fechar uma sessão que trabalha ou espera o dono deve pedir confirmação: segundo plano, encerrar ou cancelar.
 - R29 Só o usuário dono das sessões deve conseguir ler ou controlar o processo em segundo plano.
 
@@ -163,7 +161,7 @@ A explicação sem modelo funciona assim. O Palco separa o comando em programa, 
 - R32 Na tela de sessão, toda tecla que não é o prefixo deve ir para a CLI.
 - R33 Apertar o prefixo duas vezes deve enviar essa tecla à CLI.
 - R34 O prefixo e todos os atalhos devem ser editáveis, inclusive o de busca no histórico.
-- R35 O prefixo padrão é `ctrl+]`. O dono confirmou que a tecla chega ao terminal no teclado dele (`cat -v` mostrou `^]`).
+- R35 O prefixo padrão é `ctrl+]`. A tecla chega ao terminal (`cat -v` mostra `^]`).
 - R36 O Palco deve avisar quando duas ações usam a mesma tecla, ou quando o prefixo está na lista fixa de atalhos de tmux, shell, Claude Code e Codex.
 - R37 Valor inválido na configuração não deve impedir o Palco de abrir. Ele usa o padrão e avisa qual valor ignorou.
 - R38 O aviso "precisa de você" deve ter três opções: notificação do sistema (padrão), som ou nada.
@@ -262,13 +260,13 @@ O desenho não deve travar o que vem depois. Ele deve evitar:
 - A40 Quando a prova 1 falha sobre o Bubble Tea v2, então a construção para e o dono decide, sem trocar de tecnologia antes. [requirement]
 - A41 Quando a `charm.land/cvt` passa os 10 itens no teste à mão, então o Palco usa `charm.land/cvt`. [requirement]
 - A42 Quando uma sessão termina e o dono não está olhando para ela, então o aviso escolhido sai, também com a janela fechada; com o aviso de término desligado, não sai, e o "precisa de você" continua. [requirement]
-- A43 Quando o dono retoma uma sessão aberta com `dh-orc`, então o Palco abre o mesmo apelido, na mesma pasta e conversa, e opção digitada à mão não volta. [requirement]
+- A43 Quando o dono retoma uma sessão aberta por um apelido do shell, então o Palco abre o mesmo apelido, na mesma pasta e conversa, e opção digitada à mão não volta. [requirement]
 
 ## Medida de sucesso
 
-- Sucesso: duas semanas de trabalho real do dono no Palco, sem precisar voltar ao herdr.
-- Se ele voltar ao herdr, o motivo é registrado antes de qualquer função nova.
-- Alerta: o dono já removeu um painel do dh porque não o usou. A aba Geral precisa levar a uma ação.
+- Sucesso: duas semanas de trabalho real no Palco, sem precisar voltar à ferramenta anterior.
+- Se houver volta à ferramenta anterior, o motivo é registrado antes de qualquer função nova.
+- Alerta: um painel sem uso acaba removido. A aba Geral precisa levar a uma ação.
 
 ## 4. Docs
 
@@ -288,8 +286,8 @@ O produto é novo. A primeira entrega cria ou atualiza:
 
 | Alternativa | Por que não |
 |---|---|
-| Ficar só com o herdr | não mostra o que o dono quer entender |
-| Plugin ou script sobre o herdr | o dono quer um produto novo e personalizado |
+| Ficar com um multiplexador existente | não mostra o que o dono quer entender |
+| Plugin ou script sobre um multiplexador | o dono quer um produto novo e personalizado |
 | Evoluir o dh | o dono decidiu por produto separado |
 | Fork do Windows Terminal | o app deve rodar em qualquer terminal |
 | Responder aprovações na aba Geral | o dono escolheu responder na sessão |
