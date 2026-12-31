@@ -91,6 +91,16 @@ type seenFolder struct {
 	info os.FileInfo
 }
 
+// same reports that dir still leads to the folder that was checked.
+func (f seenFolder) same(dir string) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || real != f.real {
+		return false
+	}
+	info, err := os.Stat(dir)
+	return err == nil && os.SameFile(f.info, info)
+}
+
 // confirmed records the folder of the entry of id as it is now and reports
 // whether it is the one the owner was shown when asked.
 func (srv *server) confirmed(id, real string, info os.FileInfo) bool {
@@ -134,8 +144,9 @@ func (srv *server) talking(thread string) bool {
 // prior is the session of the history an open brings back.
 type prior struct {
 	history.Entry
-	talk   bool // with its conversation, when it has one
-	listed bool // it is of the list from before a restart, which it leaves
+	talk   bool       // with its conversation, when it has one
+	listed bool       // it is of the list from before a restart, which it leaves
+	folder seenFolder // as it was accepted
 }
 
 // resume opens again the entry of the ID of m, apart from the reader: the folder,
@@ -240,9 +251,10 @@ func (srv *server) reopen(c *client, m protocol.Msg, p prior, cancel <-chan stru
 	if err != nil || !info.IsDir() {
 		return fmt.Errorf("a pasta não existe mais: %s", plain(clip(e.Dir, maxText)))
 	}
+	real, err := filepath.EvalSymlinks(e.Dir)
+	p.folder = seenFolder{real, info}
 	if !trusted(e) {
 		folder := plain(clip(e.Dir, maxText))
-		real, err := filepath.EvalSymlinks(e.Dir)
 		if err == nil && real != e.Dir {
 			folder += " → " + plain(clip(real, maxText))
 		}

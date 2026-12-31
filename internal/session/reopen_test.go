@@ -141,3 +141,37 @@ func TestConfirmedFolderChanged(t *testing.T) {
 	c.send(protocol.Msg{Type: protocol.TypeResume, ID: "old", Reopen: protocol.ReopenNew, Cols: 80, Rows: 24, Confirmed: true, Env: os.Environ()})
 	c.skipTo(protocol.TypeOpened)
 }
+
+// The alias is read after the folder was checked, which may take long: a folder
+// changed meanwhile opens nothing.
+func TestFolderChangedWhileResolving(t *testing.T) {
+	eachShell(t, func(t *testing.T, o aliasOwner) {
+		home := newHome(t)
+		linked := filepath.Join(o.dir, "linked")
+		for _, d := range []string{"a", "b"} {
+			mustMkdir(t, filepath.Join(o.dir, d))
+		}
+		if err := os.Symlink(filepath.Join(o.dir, "a"), linked); err != nil {
+			t.Fatal(err)
+		}
+		real, err := filepath.EvalSymlinks(linked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.start("rm '"+linked+"'; ln -s '"+filepath.Join(o.dir, "b")+"' '"+linked+"'", "alias cx=cat")
+		file := filepath.Join(home, ".palco", "history.jsonl")
+		mustMkdir(t, filepath.Dir(file))
+		line := `{"id":"old","cli":"cat","project":"p","title":"t","started":1,"result":"ok","dir":` + strconv.Quote(linked) +
+			`,"real":` + strconv.Quote(real) + `,"run":"cx"}` + "\n"
+		if err := os.WriteFile(file, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		spawn(t)
+		waitSocket(t, home)
+		c := connect(t)
+		c.send(protocol.Msg{Type: protocol.TypeResume, ID: "old", Reopen: protocol.ReopenNew, Cols: 80, Rows: 24, Env: o.open("cx").Env})
+		if m := c.until(protocol.TypeError); !strings.Contains(m.Text, "mudou enquanto abria") {
+			t.Fatalf("%+v", m)
+		}
+	})
+}

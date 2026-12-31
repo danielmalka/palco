@@ -357,7 +357,7 @@ func (m *model) reopenLayout(gw, gh int) dialog {
 	}
 	d.lines = []string{provider.Symbol(kindOf(e.CLI)) + " " + e.Project + " · " + e.CLI}
 	if e.Run != "" {
-		d.lines = append(d.lines, "programa: "+e.Run)
+		d.lines = append(d.lines, "programa: "+cutStart(e.Run, inner-10))
 	}
 	if c.why == "" { // the warning of a folder says which
 		if e.Dir != "" {

@@ -52,6 +52,10 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from 
 	if dropped(cancel) { // the program does not even start
 		return errCancelled
 	}
+	// Reading the alias may take long: the folder is looked at again.
+	if from != nil && !from.folder.same(from.Dir) {
+		return errors.New("a pasta mudou enquanto abria: tente de novo")
+	}
 	proc, err := platform.Start(argv, m.Dir, env, m.Cols, m.Rows)
 	if err != nil {
 		return err

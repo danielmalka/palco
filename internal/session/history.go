@@ -277,7 +277,7 @@ func (srv *server) found(query string) protocol.Msg {
 	for _, e := range entries {
 		p := shown(e)
 		p.Reopen = srv.reopenable(e)
-		p.Run, p.Dir = plain(clip(e.Run, maxProgram)), plain(clip(e.Dir, maxFolder))
+		p.Run, p.Dir = plain(clip(e.Run, maxFolder)), plain(clip(e.Dir, maxFolder))
 		m.History = append(m.History, p)
 	}
 	srv.mu.Unlock()
