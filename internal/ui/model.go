@@ -5,8 +5,6 @@ package ui
 import (
 	"cmp"
 	"errors"
-	"fmt"
-	"image/color"
 	"os"
 	"slices"
 	"time"
@@ -136,6 +134,9 @@ type model struct {
 	set      config.Config // the settings in effect
 	opts     prefs         // the settings screen
 	hist     history       // the history screen
+	// reopening is the choice of the history sent and not answered yet.
+	reopening *confirm
+	meter     meter // see meter.go
 
 	down   bool // the connection dropped
 	prefix bool // the prefix was pressed
@@ -200,7 +201,7 @@ func (m *model) Init() tea.Cmd {
 	if m.warning != "" {
 		hush = tea.Tick(warningFor, func(time.Time) tea.Msg { return hushed{} })
 	}
-	return tea.Batch(hush, recv(m.conn), graphemeWidth, tea.RequestBackgroundColor, tea.RequestForegroundColor,
+	return tea.Batch(hush, recv(m.conn), readMeter, graphemeWidth, tea.RequestBackgroundColor, tea.RequestForegroundColor,
 		tea.Tick(colorWait, func(time.Time) tea.Msg { return colorsTimedOut{} }))
 }
 
@@ -293,6 +294,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.due(msg)
 	case hushed:
 		m.warning = ""
+	case sample:
+		return m.measure(msg)
 	case tea.MouseClickMsg:
 		return m.mouse(terminal.MousePress, msg.Mouse())
 	case tea.MouseReleaseMsg:
@@ -323,18 +326,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.blinking, m.faded = false, !m.faded && m.waiting() > 0
 	}
 	return nil
-}
-
-func (m *model) setColor(dst *string, c color.Color) {
-	if c == nil {
-		return
-	}
-	r, g, b, _ := c.RGBA()
-	*dst = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
-	if m.attached {
-		m.show() // the answer came late
-	}
-	m.start()
 }
 
 // start sends open or show, once the size is known and the colors are either

@@ -273,10 +273,12 @@ func (srv *server) found(query string) protocol.Msg {
 			entries[i] = end
 		}
 	}
-	srv.mu.Unlock()
 	for _, e := range entries {
-		m.History = append(m.History, shown(e))
+		p := shown(e)
+		p.Reopen = srv.reopenable(e)
+		m.History = append(m.History, p)
 	}
+	srv.mu.Unlock()
 	return m
 }
 

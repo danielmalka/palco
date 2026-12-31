@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,14 +85,24 @@ func trusted(e history.Entry) bool {
 	return err == nil && real == cmp.Or(e.Real, e.Dir) && platform.Owned(e.Dir)
 }
 
-// resume opens again the entry of the ID of m, apart from the reader: the folder
-// and the shell may take long.
+// prior is the session of the history an open brings back.
+type prior struct {
+	history.Entry
+	talk   bool // with its conversation, when it has one
+	listed bool // it is of the list from before a restart, which it leaves
+}
+
+// resume opens again the entry of the ID of m, apart from the reader: the folder,
+// the history and the shell may take long.
 func (srv *server) resume(c *client, m protocol.Msg) error {
+	if m.Reopen != "" && m.Reopen != protocol.ReopenResume && m.Reopen != protocol.ReopenNew {
+		return errors.New("pedido de reabertura inválido")
+	}
 	cancel := srv.pending()
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	i := slices.IndexFunc(srv.past, func(e history.Entry) bool { return e.ID == m.ID })
-	if i < 0 {
+	if i < 0 && m.Reopen == "" {
 		return errors.New("essa sessão não está mais na lista")
 	}
 	if srv.resuming[m.ID] { // asked twice: it opens once
@@ -101,9 +112,18 @@ func (srv *server) resume(c *client, m protocol.Msg) error {
 		srv.resuming = map[string]bool{}
 	}
 	srv.resuming[m.ID] = true
-	e := srv.past[i]
+	var p prior
+	if i >= 0 {
+		p = prior{Entry: srv.past[i], talk: true, listed: true}
+	}
 	go func() {
-		err := srv.reopen(c, m, e, cancel)
+		var err error
+		if m.Reopen != "" {
+			p, err = srv.fromHistory(m)
+		}
+		if err == nil {
+			err = srv.reopen(c, m, p, cancel)
+		}
 		srv.mu.Lock()
 		delete(srv.resuming, m.ID)
 		srv.mu.Unlock()
@@ -117,7 +137,61 @@ func (srv *server) resume(c *client, m protocol.Msg) error {
 	return nil
 }
 
-func (srv *server) reopen(c *client, m protocol.Msg, e history.Entry, cancel <-chan struct{}) error {
+// fromHistory is what m, a resume of an entry of the history, opens. The screen
+// is not trusted: all it was told about the entry is checked again here.
+func (srv *server) fromHistory(m protocol.Msg) (prior, error) {
+	var entries []history.Entry
+	if srv.history != nil {
+		var err error
+		if entries, err = srv.history.Search("", math.MaxInt); err != nil {
+			return prior{}, errors.New("não consegui ler o histórico em ~/.palco")
+		}
+	}
+	i := slices.IndexFunc(entries, func(e history.Entry) bool { return e.ID == m.ID })
+	if i < 0 {
+		return prior{}, errors.New("essa sessão não está no histórico")
+	}
+	p := prior{Entry: entries[i], talk: m.Reopen == protocol.ReopenResume}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	switch what := srv.reopenable(p.Entry); {
+	case what == protocol.ReopenOpen:
+		return p, errors.New("essa sessão ainda está aberta")
+	case what == protocol.ReopenLost:
+		return p, errors.New("a pasta ou o programa dessa sessão não foram gravados")
+	case p.talk && what == protocol.ReopenBusy:
+		return p, errors.New("essa conversa já está aberta em outra sessão")
+	case p.talk && what != protocol.ReopenResume:
+		return p, errors.New("a conversa dessa sessão não pode ser retomada")
+	}
+	// Resumed, one of the list from before a restart leaves it, as from there. A
+	// new conversation leaves it where it is.
+	if j := slices.IndexFunc(srv.past, func(e history.Entry) bool { return e.ID == m.ID }); j >= 0 && p.talk {
+		p = prior{Entry: srv.past[j], talk: true, listed: true}
+	}
+	return p, nil
+}
+
+// reopenable is what can be done with an entry of the history. The caller holds mu.
+func (srv *server) reopenable(e history.Entry) string {
+	switch {
+	case srv.sessions[e.ID] != nil:
+		return protocol.ReopenOpen
+	case !usable(e):
+		return protocol.ReopenLost
+	case !resumable(e):
+		return protocol.ReopenNew
+	}
+	for _, s := range srv.sessions {
+		if s.thread == e.Thread || s.again == e.Thread {
+			return protocol.ReopenBusy
+		}
+	}
+	return protocol.ReopenResume
+}
+
+func (srv *server) reopen(c *client, m protocol.Msg, p prior, cancel <-chan struct{}) error {
+	e := p.Entry
 	if info, err := os.Stat(e.Dir); err != nil || !info.IsDir() {
 		return fmt.Errorf("a pasta não existe mais: %s", plain(clip(e.Dir, maxText)))
 	}
@@ -131,7 +205,7 @@ func (srv *server) reopen(c *client, m protocol.Msg, e history.Entry, cancel <-c
 		return nil
 	}
 	return srv.open(c, protocol.Msg{ID: m.ID, Argv: commandOf(e), Dir: e.Dir, Env: m.Env,
-		Cols: m.Cols, Rows: m.Rows, Fg: m.Fg, Bg: m.Bg}, cancel, &e)
+		Cols: m.Cols, Rows: m.Rows, Fg: m.Fg, Bg: m.Bg}, cancel, &p)
 }
 
 // resumed takes e out of the list, in memory and in the history, and reports

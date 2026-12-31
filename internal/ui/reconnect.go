@@ -49,6 +49,15 @@ func (m *model) resume(r reconnected) tea.Cmd {
 	}
 	m.conn, m.down, m.notice = r.conn, false, ""
 	m.past = pastList{} // the list that follows has it, if there is any
+	m.reopening = nil
+	if m.confirm != nil && m.confirm.again != nil {
+		m.closeConfirm()
+	}
+	// What the process before said of the history may not hold for this one.
+	if m.screen == screenHistory {
+		m.hist.entries = nil
+		m.search()
+	}
 	m.watched = ""
 	if gone {
 		m.held = 0 // there is nobody to release to

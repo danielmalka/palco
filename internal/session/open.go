@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/danielmalka/palco/internal/history"
 	"github.com/danielmalka/palco/internal/platform"
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/terminal"
@@ -15,7 +14,7 @@ import (
 
 // open starts the program of m, unless cancel is closed first. from is the
 // session of the history it opens again, nil for a new one.
-func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from *history.Entry) error {
+func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from *prior) error {
 	if err := checkSize(m.Cols, m.Rows); err != nil {
 		return err
 	}
@@ -39,8 +38,8 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from 
 	if m.Argv, err = resolve(m, cancel); err != nil {
 		return err
 	}
-	if from != nil {
-		if m.Argv, err = again(m.Argv, *from); err != nil {
+	if from != nil && from.talk {
+		if m.Argv, err = again(m.Argv, from.Entry); err != nil {
 			return err
 		}
 	}
@@ -67,7 +66,10 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from 
 	s := newSession(srv, m, emu, proc)
 	s.id = id // the one its program was given
 	s.options = opts
-	s.folder, s.from, s.opened = m.Dir, from, time.Now()
+	s.folder, s.opened = m.Dir, time.Now()
+	if from != nil && from.listed {
+		s.from = &from.Entry
+	}
 	if real, err := filepath.EvalSymlinks(m.Dir); err == nil && real != m.Dir {
 		s.real = real
 	}
@@ -75,8 +77,12 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from 
 		s.typed = typed
 	}
 	// Known at once, unless a change of it could not be seen.
-	if from != nil && opts.tracked && resumable(*from) {
-		s.thread = from.Thread
+	if from != nil && from.talk && resumable(from.Entry) {
+		if opts.tracked {
+			s.thread = from.Thread
+		} else {
+			s.again = from.Thread
+		}
 	}
 	// Nothing reads Emulator yet: setting colors sends nothing before the
 	// program has asked for reports.
@@ -84,13 +90,17 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from 
 
 	// Held until the first line is written, which no other may come before.
 	s.logging.Lock()
-	if err := srv.add(c, s, id, proc, warnings, cancel, from); err != nil {
+	reopened := ""
+	if from != nil {
+		reopened = from.ID
+	}
+	if err := srv.add(c, s, id, proc, warnings, cancel, reopened); err != nil {
 		return err
 	}
 	// Written before supervise, so that the line of the end comes after it.
 	kept := srv.keep(s.entry)
-	if from != nil {
-		kept = srv.resumed(*from) && kept
+	if s.from != nil {
+		kept = srv.resumed(*s.from) && kept
 	}
 	srv.mu.Lock()
 	if !kept {
@@ -104,7 +114,7 @@ func (srv *server) open(c *client, m protocol.Msg, cancel <-chan struct{}, from 
 }
 
 // add lists s, unless cancel was closed, and tells the screen.
-func (srv *server) add(c *client, s *session, id string, proc *platform.Process, warnings []string, cancel <-chan struct{}, from *history.Entry) error {
+func (srv *server) add(c *client, s *session, id string, proc *platform.Process, warnings []string, cancel <-chan struct{}, reopened string) error {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	// Asked under mu: after a cancel, nothing more is listed.
@@ -124,11 +134,7 @@ func (srv *server) add(c *client, s *session, id string, proc *platform.Process,
 	s.told = srv.early[id]
 	srv.sessions[s.id] = s
 	srv.running.Add(1)
-	opened := protocol.Msg{Type: protocol.TypeOpened, ID: s.id}
-	if from != nil {
-		opened.Text = from.ID
-	}
-	c.push(opened)
+	c.push(protocol.Msg{Type: protocol.TypeOpened, ID: s.id, Text: reopened})
 	// After opened, so that it is about a session the screen shows.
 	for _, w := range warnings {
 		c.fail(s.id, w)

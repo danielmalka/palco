@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/danielmalka/palco/internal/protocol"
 	"github.com/danielmalka/palco/internal/provider"
@@ -31,6 +33,7 @@ type history struct {
 	waiting   bool // no reply yet to the last search
 	fail      string
 	cut       bool // older sessions were left out
+	sel       int  // the chosen entry
 	scroll    int
 }
 
@@ -55,6 +58,7 @@ func (m *model) found(msg protocol.Msg) {
 	if msg.Code == 1 {
 		m.hist.fail = "Não consegui ler o histórico em ~/.palco."
 	}
+	m.hist.sel = max(0, min(m.hist.sel, len(msg.History)-1))
 	m.historyScroll(0)
 }
 
@@ -68,7 +72,7 @@ func (m *model) addQuery(s string) {
 }
 
 func (m *model) setQuery(q string) {
-	m.hist.query, m.hist.scroll = q, 0
+	m.hist.query, m.hist.scroll, m.hist.sel = q, 0, 0
 	m.search()
 }
 
@@ -81,9 +85,11 @@ func (m *model) historyKey(k tea.Key) {
 	case k.Code == tea.KeyEscape:
 		m.leave()
 	case k.Code == tea.KeyUp:
-		m.historyScroll(-1)
+		m.historyStep(-1)
 	case k.Code == tea.KeyDown:
-		m.historyScroll(1)
+		m.historyStep(1)
+	case !h.searching && k.Code == tea.KeyEnter:
+		m.askReopen(h.sel)
 	case !h.searching:
 		if m.pressed(k, "busca") {
 			h.searching, m.closed = true, true // its repeats are not the search
@@ -102,8 +108,22 @@ func (m *model) historyKey(k tea.Key) {
 func (m *model) historyRoom() int { return max(0, min(m.height, maxSide+areaTop+1)-7) }
 
 func (m *model) historyScroll(d int) {
-	last := len(m.historyLines(nil, 0, 0)) - m.historyRoom()
-	m.hist.scroll = max(0, min(m.hist.scroll+d, last))
+	lines, _ := m.historyLines(nil, 0, 0)
+	m.hist.scroll = max(0, min(m.hist.scroll+d, len(lines)-m.historyRoom()))
+}
+
+// historyStep moves the choice and brings it into view, clear of the lines that
+// say there is more.
+func (m *model) historyStep(d int) {
+	h := &m.hist
+	h.sel = max(0, min(h.sel+d, len(h.entries)-1))
+	_, at := m.historyLines(nil, 0, 0)
+	room := m.historyRoom()
+	h.scroll = max(min(h.scroll, at-1), at-room+2)
+	if h.sel == 0 && at < room-1 {
+		h.scroll = 0 // with its day, and the warning above it
+	}
+	m.historyScroll(0) // within the list
 }
 
 var weekdays = [...]string{"DOMINGO", "SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO"}
@@ -146,14 +166,14 @@ func result(r string) (string, color.Color) {
 	return "⠿ rodando", colBlue
 }
 
-// historyLines are the entries under the day of each; g is used only to draw.
-func (m *model) historyLines(g *grid, x, w int) []line {
-	var lines []line
+// historyLines are the entries under the day of each, and the line of the chosen
+// one; g is used only to draw.
+func (m *model) historyLines(g *grid, x, w int) (lines []line, chosen int) {
 	last := ""
 	if m.hist.cut {
 		lines = append(lines, line{draw: func(y int) { g.text(x+1, y, "Só as 500 sessões mais recentes.", fg(colAmber), w-1) }}, line{})
 	}
-	for _, e := range m.hist.entries {
+	for i, e := range m.hist.entries {
 		t := time.UnixMilli(e.Started)
 		if d := day(t, now()); d != last {
 			if last != "" {
@@ -162,7 +182,19 @@ func (m *model) historyLines(g *grid, x, w int) []line {
 			last = d
 			lines = append(lines, line{draw: func(y int) { g.text(x+1, y, d, bold(colCyan), w-1) }})
 		}
+		if i == m.hist.sel {
+			chosen = len(lines)
+		}
 		lines = append(lines, line{draw: func(y int) {
+			if i == m.hist.sel {
+				g.fill(x+1, y, w-2, 1, colSel)
+				g.text(x, y, "❯", bold(colBlue), 1) // a mark besides the color
+			}
+			g.click(x+1, y, w-2, 1, func() {
+				if !now().Before(m.clickUntil) { // the second of a double click
+					m.clicked(func() { m.askReopen(i) })
+				}
+			})
 			kind, title := kindOf(e.CLI), e.Title
 			if kind == provider.Other { // the symbol does not tell which
 				title = e.CLI + " · " + title
@@ -175,7 +207,7 @@ func (m *model) historyLines(g *grid, x, w int) []line {
 			g.text(x+w-15, y, word, fg(c), 14)
 		}})
 	}
-	return lines
+	return lines, chosen
 }
 
 func (m *model) drawHistory(g *grid, x, w, h int) {
@@ -196,7 +228,8 @@ func (m *model) drawHistory(g *grid, x, w, h int) {
 	case s.fail != "":
 		g.text(x+2, 4, s.fail, bold(colAmber), w-2)
 	case len(s.entries) > 0:
-		drawLines(g, m.historyLines(g, x, w), s.scroll, -1, x, 4, w, m.historyRoom())
+		lines, chosen := m.historyLines(g, x, w)
+		drawLines(g, lines, s.scroll, chosen, x, 4, w, m.historyRoom())
 	case s.waiting:
 		g.text(x+2, 4, "⠿ lendo…", fg(colDim), w-2)
 	case s.query != "":
@@ -206,4 +239,106 @@ func (m *model) drawHistory(g *grid, x, w, h int) {
 	}
 	g.text(x+1, h-3, "Em ~/.palco se guarda título, projeto, CLI, datas, resultado, pasta,", fg(colDim), w-2)
 	g.text(x+1, h-2, "nome digitado e identificador da conversa; nada do que foi conversado.", fg(colDim), w-2)
+}
+
+// askReopen asks how to open again the entry i, or says why it cannot.
+func (m *model) askReopen(i int) {
+	if i < 0 || i >= len(m.hist.entries) {
+		return
+	}
+	e := m.hist.entries[i]
+	m.hist.sel, m.hist.searching = i, false
+	switch {
+	case m.past.sending != "":
+		m.notice = "abrindo…"
+	case e.Reopen == protocol.ReopenOpen:
+		m.notice = "não abre: a sessão ainda está aberta"
+	case e.Reopen == protocol.ReopenLost:
+		m.notice = "não abre: a pasta ou o programa não foram gravados"
+	case e.Reopen != protocol.ReopenResume && e.Reopen != protocol.ReopenNew && e.Reopen != protocol.ReopenBusy:
+		m.notice = msgOld // it does not say what can be done
+	default:
+		// The repeats of this Enter choose nothing.
+		m.releaseHeld()
+		m.confirm, m.help, m.closed = &confirm{again: &e}, false, true
+	}
+}
+
+func (m *model) reopenOptions() []button {
+	c := m.confirm
+	choose := func(how string, sure bool) func() {
+		return func() { m.sendReopen(&confirm{again: c.again, how: how}, sure) }
+	}
+	if c.why != "" {
+		return []button{{"Abrir nessa pasta", choose(c.how, true)}, {"Cancelar", func() {}}}
+	}
+	fresh := button{"Começar nova", choose(protocol.ReopenNew, false)}
+	if c.again.Reopen != protocol.ReopenResume {
+		return []button{fresh}
+	}
+	return []button{{"Retomar a conversa", choose(protocol.ReopenResume, false)}, fresh}
+}
+
+func (m *model) sendReopen(c *confirm, sure bool) {
+	if m.down || m.past.sending != "" {
+		return
+	}
+	cols, rows := m.area()
+	m.reopening, m.past.sending, m.notice = c, c.again.ID, "abrindo…"
+	m.send(protocol.Msg{Type: protocol.TypeResume, ID: c.again.ID, Reopen: c.how, Confirmed: sure,
+		Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg, Env: m.env})
+}
+
+// doubtReopen asks to confirm the folder of what was chosen, unless the owner
+// walked away.
+func (m *model) doubtReopen(why string) {
+	c := m.reopening
+	m.reopening, m.past.sending, m.notice = nil, "", ""
+	if m.screen != screenHistory || m.confirm != nil || m.help {
+		m.notice = "não abriu: " + why
+		return
+	}
+	c.why = why
+	m.confirm = c
+	m.quietUntil = now().Add(quiet) // a key on its way was not an answer to it
+}
+
+func (m *model) drawReopen(g *grid, width int) {
+	c := m.confirm
+	e := *c.again
+	title, warn := "Reabrir sessão", ""
+	switch {
+	case c.why != "":
+		title, warn = "Confirmar a pasta", c.why
+	case e.Reopen == protocol.ReopenBusy:
+		warn = "a conversa já está aberta em outra sessão: abre uma nova"
+	case e.Reopen == protocol.ReopenNew:
+		warn = msgFresh
+	}
+	var lines []string
+	if warn != "" {
+		lines = strings.Split(ansi.Hardwrap("▲ "+warn, width-6, true), "\n")
+	}
+	h := 8 + len(lines)
+	x, y := g.overlay(width, h, 12, title, bold(colAmber))
+	kind := kindOf(e.CLI)
+	g.text(x+3, y+2, provider.Symbol(kind)+" "+e.Project+" · "+e.CLI, bold(colText), width-6)
+	g.text(x+3, y+3, e.Title, fg(colDim), width-6)
+	for i, l := range lines {
+		g.text(x+3, y+4+i, l, bold(colAmber), width-6)
+	}
+	at, row := x+3, y+h-3
+	for i, b := range m.options() {
+		st := uv.Style{Fg: colText, Bg: colSide, Attrs: uv.AttrBold}
+		if i == c.focus {
+			st.Fg, st.Bg = colBase, colBlue
+			g.text(at-1, row, "❯", bold(colBlue), 1) // a mark besides the color
+		}
+		at = g.button(at, row, b.label, st, func() {
+			if !now().Before(m.clickUntil) { // the second of a double click
+				m.pick(b)
+			}
+		}) + 2
+	}
+	g.text(x+3, row+1, "Esc fecha sem abrir", fg(colDim), width-6)
 }

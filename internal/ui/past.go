@@ -66,6 +66,7 @@ func (m *model) resumePast(e protocol.HistoryEntry) {
 	}
 	cols, rows := m.area()
 	m.past.sending, m.past.armed, m.past.doubt, m.past.failed, m.notice = e.ID, "", "", "", "abrindo…"
+	m.reopening = nil
 	m.send(protocol.Msg{Type: protocol.TypeResume, ID: e.ID, Confirmed: sure, Cols: cols, Rows: rows, Fg: m.fg, Bg: m.bg, Env: m.env})
 }
 
@@ -73,7 +74,11 @@ func (m *model) resumePast(e protocol.HistoryEntry) {
 // brings it then.
 func (m *model) reopened(id string) {
 	m.past.sending, m.notice = "", ""
-	if m.screen != screenBack || m.confirm != nil || m.help {
+	from := screenBack
+	if m.reopening != nil { // asked on the history
+		from, m.reopening = screenHistory, nil
+	}
+	if m.screen != from || m.confirm != nil || m.help {
 		return
 	}
 	m.screen = screenSession
@@ -88,6 +93,10 @@ func (m *model) refused(text string) {
 
 // doubted asks for a second Enter, with the folder whole on the screen.
 func (m *model) doubted(why string) {
+	if m.reopening != nil {
+		m.doubtReopen(protocol.Clean(why))
+		return
+	}
 	m.past.doubt, m.past.why, m.past.sending = m.past.sending, protocol.Clean(why), ""
 	m.notice = "Enter de novo abre nessa pasta"
 	// A key on its way was not an answer to it.

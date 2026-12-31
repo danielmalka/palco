@@ -90,7 +90,8 @@ type session struct {
 	// how many times it changed.
 	folder, typed string
 	real          string         // where folder led, empty when it is no link
-	from          *history.Entry // the one opened again, nil for a new session
+	from          *history.Entry // the one of the list from before a restart opened again, else nil
+	again         string         // the conversation resumed, when thread cannot follow it
 	opened        time.Time
 	thread        string
 	threads       int

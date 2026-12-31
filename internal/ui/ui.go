@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+	"image/color"
 	"io"
 	"os"
 
@@ -65,4 +67,16 @@ func Run(cfg Config) (farewell string, err error) {
 		return "", m.err
 	}
 	return m.farewell, err
+}
+
+func (m *model) setColor(dst *string, c color.Color) {
+	if c == nil {
+		return
+	}
+	r, g, b, _ := c.RGBA()
+	*dst = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
+	if m.attached {
+		m.show() // the answer came late
+	}
+	m.start()
 }

@@ -35,6 +35,8 @@ Imagens da própria interface, com dados fictícios.
 - Aba Geral com o que precisa de você, as sessões e a atividade recente.
 - Tela de aprovação com o diff ou o comando explicado (Claude Code e Codex). Ela nunca aprova nem nega por você.
 - Tela dividida em dois painéis, cópia de texto com o mouse, histórico com busca e atalhos configuráveis.
+- Sessões encerradas reabertas pelo histórico, retomando a conversa ou começando uma nova.
+- Uso de CPU e memória da máquina ao lado do nome, na barra lateral.
 - Aviso do sistema quando uma sessão precisa de você ou termina, também com a janela fechada.
 
 ## Instalar
@@ -190,6 +192,12 @@ Ao fechar uma sessão viva, o Palco pergunta: deixar em 2º plano, encerrar ou c
 ## Histórico
 
 `ctrl+] h` abre as sessões que já rodaram, separadas por dia, com hora, CLI, projeto, título e resultado. `/` busca por título, projeto ou CLI; Esc limpa e, apertado de novo, volta à sessão. O Palco guarda título, projeto, CLI, datas, resultado, a pasta inteira, o nome digitado para abrir (sem argumentos), o identificador da conversa e, quando a pasta foi aberta por um link, para onde ele levava; nunca o texto dela, em `~/.palco/history.jsonl`, e nunca apaga sozinho: para limpar, apague o arquivo. Detalhes em [docs/configuracao.md](docs/configuracao.md#histórico).
+
+Para reabrir uma sessão encerrada, escolha a linha com as setas e aperte Enter, ou clique nela. O Palco pergunta "Retomar a conversa" (já marcada) ou "Começar nova"; as duas abrem o mesmo programa ou apelido na mesma pasta, sem os argumentos digitados à mão, e Esc não abre nada. Só há "Começar nova" quando a conversa não pode ser retomada (shell, outros programas, conversa sem resposta ou já aberta em outra sessão). Uma sessão ainda aberta, ou uma linha sem pasta ou programa gravados, não abre, e a última linha diz por quê. Se a pasta não é sua ou mudou, o Palco pede confirmação; se não existe, mostra o erro. Com um processo antigo em segundo plano, o histórico não reabre: rode `palco --encerrar-tudo`.
+
+## Uso da máquina
+
+Ao lado de "Palco", a barra mostra `cpu 23% · mem 61%`: quanto a máquina (no WSL, a distribuição e o que mais roda na máquina virtual do WSL) usa de processador e de memória, atualizado a cada 2 s. A janela lê `/proc/stat` e `/proc/meminfo`; o que não puder ser lido não aparece, e o de CPU surge na segunda leitura. Com a barra em ícones (abaixo de 112 colunas), o medidor some.
 
 ## Modelo, contexto e tarefas
 

@@ -65,7 +65,7 @@ func (m *model) act(k tea.Key) tea.Cmd {
 	case isPrefix:
 		m.prefix = true
 		return nil
-	case m.confirm != nil && m.target() == nil:
+	case m.confirm != nil && m.confirm.again == nil && m.target() == nil:
 		m.closeConfirm() // any key: it has nothing left to ask
 		return nil
 	case m.confirm != nil:
