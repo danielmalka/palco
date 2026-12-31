@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielmalka/palco/internal/history"
@@ -277,11 +278,16 @@ func (srv *server) found(query string) protocol.Msg {
 	for _, e := range entries {
 		p := shown(e)
 		p.Reopen = srv.reopenable(e)
-		p.Run, p.Dir = plain(clip(e.Run, maxFolder)), plain(clip(e.Dir, maxFolder))
+		p.Run, p.Dir = plain(clipStart(e.Run, maxFolder)), plain(clipStart(e.Dir, maxFolder))
 		m.History = append(m.History, p)
 	}
 	srv.mu.Unlock()
 	return m
+}
+
+// clipStart keeps the end of a path, which is what tells it apart.
+func clipStart(s string, n int) string {
+	return strings.ToValidUTF8(s[max(0, len(s)-n):], "")
 }
 
 // shown is e as it goes to the screen. The file may have been edited: nothing

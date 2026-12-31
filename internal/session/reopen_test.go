@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/danielmalka/palco/internal/history"
 	"github.com/danielmalka/palco/internal/protocol"
 )
 
@@ -174,4 +175,23 @@ func TestFolderChangedWhileResolving(t *testing.T) {
 			t.Fatalf("%+v", m)
 		}
 	})
+}
+
+// A long path goes to the screen with its end, which names the program.
+func TestLongPathKeepsItsEnd(t *testing.T) {
+	long := "/" + strings.Repeat("d/", maxFolder) + "claude"
+	if got := clipStart(long, maxFolder); len(got) != maxFolder || !strings.HasSuffix(got, "/claude") {
+		t.Errorf("%d bytes ending %q", len(got), got[len(got)-10:])
+	}
+	log, err := history.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(history.Entry{ID: "l", Started: 1, Dir: long, Run: long}); err != nil {
+		t.Fatal(err)
+	}
+	e := (&server{history: log}).found("").History[0]
+	if !strings.HasSuffix(e.Run, "/claude") || !strings.HasSuffix(e.Dir, "/claude") {
+		t.Errorf("sent %q and %q", e.Run[len(e.Run)-10:], e.Dir[len(e.Dir)-10:])
+	}
 }
