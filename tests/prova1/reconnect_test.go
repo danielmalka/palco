@@ -3,6 +3,7 @@ package prova1
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,9 +44,18 @@ func sameShot(a, b shot) bool {
 	return slices.EqualFunc(a.lines, b.lines, sameCells) && a.x == b.x && a.y == b.y && a.visible == b.visible && a.shape == b.shape && a.steady == b.steady
 }
 
+// meterText is the meter beside the name: it reads the machine, so it is blanked
+// before two screens are compared.
+var meterText = regexp.MustCompile(`(cpu \d+% · )?mem \d+%`)
+
+func still(row string) string {
+	return meterText.ReplaceAllStringFunc(row, func(s string) string { return strings.Repeat(" ", ansi.StringWidth(s)) })
+}
+
 // sameCells compares two rows cell by cell. Coming from the overview, the
 // renderer may leave another text color on a blank, which nothing shows.
 func sameCells(a, b string) bool {
+	a, b = still(a), still(b)
 	width := max(ansi.StringWidth(a), ansi.StringWidth(b))
 	x, y := uv.NewScreenBuffer(width, 1), uv.NewScreenBuffer(width, 1)
 	uv.NewStyledString(a).Draw(x, x.Bounds())

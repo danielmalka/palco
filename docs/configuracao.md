@@ -84,6 +84,8 @@ Uma sessão sem linha de fim, deixada por um processo que já não existe (o com
 
 O Palco nunca apaga nem reescreve o arquivo. Para limpar o histórico, apague-o; ele volta a ser criado na próxima sessão. Uma linha quebrada é ignorada. Se o arquivo não puder ser gravado, as sessões seguem e a tela avisa. Um `history.jsonl` que seja link simbólico é recusado. A aba mostra no máximo 500 sessões, as mais novas primeiro, e avisa quando corta; a busca olha o arquivo inteiro e não diferencia maiúsculas nem acentos.
 
+Na aba, Enter (ou o clique) numa sessão encerrada reabre o programa na mesma pasta, retomando a conversa ou começando uma nova. A sessão reaberta ganha a sua própria linha no arquivo; a antiga só muda (`resumed`) quando é uma das abertas antes de reiniciar e você retoma a conversa, e então sai daquela lista.
+
 ## Retomar depois de reiniciar
 
 Abaixo das sessões vivas, "Segundo plano" mostra **ABERTAS ANTES DE REINICIAR**: as sessões que estavam abertas quando um processo do Palco parou (desligamento, queda ou `kill`) e que você ainda não retomou nem encerrou, as 20 mais recentes. "Encerrar" (ou `ctrl+] x`) tira o item da lista sem abrir nada. A aba Geral mostra quantas são. Nada abre sozinho.

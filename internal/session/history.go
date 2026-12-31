@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielmalka/palco/internal/history"
@@ -18,6 +19,7 @@ const (
 	noTitle      = "sem título"
 	maxHistory   = 500 // entries in a reply
 	maxQuery     = 256
+	maxFolder    = 1024 // of each entry of a reply, which has many
 	msgNotKept   = "o histórico não foi gravado em ~/.palco/history.jsonl"
 	unreadFailed = 1 // Code of a history reply that could not read the file
 	cutShort     = 2 // and of one with only the newest sessions
@@ -273,11 +275,19 @@ func (srv *server) found(query string) protocol.Msg {
 			entries[i] = end
 		}
 	}
-	srv.mu.Unlock()
 	for _, e := range entries {
-		m.History = append(m.History, shown(e))
+		p := shown(e)
+		p.Reopen = srv.reopenable(e)
+		p.Run, p.Dir = plain(clipStart(e.Run, maxFolder)), plain(clipStart(e.Dir, maxFolder))
+		m.History = append(m.History, p)
 	}
+	srv.mu.Unlock()
 	return m
+}
+
+// clipStart keeps the end of a path, which is what tells it apart.
+func clipStart(s string, n int) string {
+	return strings.ToValidUTF8(s[max(0, len(s)-n):], "")
 }
 
 // shown is e as it goes to the screen. The file may have been edited: nothing

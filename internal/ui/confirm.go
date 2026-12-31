@@ -16,6 +16,10 @@ type confirm struct {
 	back  bool // the session is in the background: there is nowhere to leave it
 	focus int
 	name  string // for when the session is gone
+	// again is the entry of the history asked about, instead of a session; why
+	// is what the process said of its folder, and how what was chosen then.
+	again    *protocol.HistoryEntry
+	why, how string
 }
 
 type button struct {
@@ -74,6 +78,9 @@ func (m *model) target() *card {
 }
 
 func (m *model) options() []button {
+	if m.confirm.again != nil {
+		return m.reopenOptions()
+	}
 	id := m.confirm.id
 	options := []button{
 		{"Encerrar", func() { m.end(id) }},
@@ -120,6 +127,10 @@ func (g *grid) overlay(w, h, top int, title string, border uv.Style) (x, y int) 
 
 func (m *model) drawConfirm(g *grid) {
 	const width = 58
+	if m.confirm.again != nil {
+		m.drawReopen(g)
+		return
+	}
 	if m.target() == nil {
 		x, y := g.overlay(width, 9, 12, "Sessão encerrada", bold(colAmber))
 		g.text(x+3, y+2, m.confirm.name+" já terminou.", bold(colText), width-6)

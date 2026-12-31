@@ -60,14 +60,26 @@ const (
 	// when the history could not be read and Code 2 when only the newest 500
 	// sessions are in History.
 	TypeHistory = "history"
-	// TypeResume opens again the session of ID, one of Past. The answer is the
-	// one of an open, with ID in Text of opened and in ID of an error.
+	// TypeResume opens again the session of ID: one of Past or, with Reopen, an
+	// ended one of the history. The answer is the one of an open, with ID in
+	// Text of opened and in ID of an error.
 	TypeResume = "resume"
 	// TypeWatch tells which session the owner is looking at: the one of Text,
 	// empty when none is in front or the window has no focus. Its ID is always
 	// WatchID, of no session, so that the error an older process answers it with
 	// is taken for nothing.
 	TypeWatch = "watch"
+)
+
+// What can be done with an entry of the history (HistoryEntry.Reopen), and
+// what a resume of one asks for (Msg.Reopen: ReopenResume or ReopenNew). An
+// older process sends none.
+const (
+	ReopenResume = "resume" // the conversation comes back, or a new one
+	ReopenNew    = "new"    // only a new one
+	ReopenBusy   = "busy"   // only a new one: the conversation is open elsewhere
+	ReopenOpen   = "open"   // the session is still open
+	ReopenLost   = "lost"   // no folder or program was recorded
 )
 
 // WatchID is the ID of a TypeWatch.
@@ -236,8 +248,10 @@ type Msg struct {
 	// Thread identifies the conversation of the program.
 	Thread string `json:"thread,omitempty"`
 	// Confirmed, in resume, is that the owner saw the folder and wants it.
-	Confirmed bool        `json:"confirmed,omitempty"`
-	Change    *TaskChange `json:"change,omitempty"`
+	Confirmed bool `json:"confirmed,omitempty"`
+	// Reopen, in resume, is set for an entry of the history; empty for Past.
+	Reopen string      `json:"reopen,omitempty"`
+	Change *TaskChange `json:"change,omitempty"`
 
 	Request  *Request  `json:"request,omitempty"`  // in asked
 	Answered string    `json:"answered,omitempty"` // in asked, a Request.Key
@@ -264,8 +278,12 @@ type HistoryEntry struct {
 	Result  string `json:"result,omitempty"`
 	// Resumable, in Past, is that the conversation comes back.
 	Resumable bool `json:"resumable,omitempty"`
-	// Dir, in Past, is the folder it opens in.
+	// Dir, in Past and History, is the folder it opens in.
 	Dir string `json:"dir,omitempty"`
+	// Run, in History, is the program or alias it opens; Dir goes there too.
+	Run string `json:"run,omitempty"`
+	// Reopen, in History, is what can be done with it.
+	Reopen string `json:"reopen,omitempty"`
 }
 
 // Event is one change of a session, as the background process saw it.

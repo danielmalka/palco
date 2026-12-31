@@ -201,7 +201,10 @@ func (m *model) sidebar(g *grid) {
 	if narrow {
 		at = 0
 	}
-	g.text(at, 0, "Palco", bold(colBlue), side)
+	named := g.text(at, 0, "Palco", bold(colBlue), side)
+	if !narrow {
+		g.text(named+2, 0, m.meter.text, fg(colDim), side-named-2)
+	}
 	first := max(0, min(m.roll, m.lastFirst()))
 	end := first + m.fits(first)
 	y := cardsTop
