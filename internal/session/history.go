@@ -18,6 +18,7 @@ const (
 	noTitle      = "sem título"
 	maxHistory   = 500 // entries in a reply
 	maxQuery     = 256
+	maxFolder    = 1024 // of each entry of a reply, which has many
 	msgNotKept   = "o histórico não foi gravado em ~/.palco/history.jsonl"
 	unreadFailed = 1 // Code of a history reply that could not read the file
 	cutShort     = 2 // and of one with only the newest sessions
@@ -276,6 +277,7 @@ func (srv *server) found(query string) protocol.Msg {
 	for _, e := range entries {
 		p := shown(e)
 		p.Reopen = srv.reopenable(e)
+		p.Run, p.Dir = plain(clip(e.Run, maxProgram)), plain(clip(e.Dir, maxFolder))
 		m.History = append(m.History, p)
 	}
 	srv.mu.Unlock()

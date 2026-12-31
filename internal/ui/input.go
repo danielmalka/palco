@@ -293,13 +293,18 @@ func (m *model) releaseHeld() {
 	m.held = 0
 }
 
+// gridSize is the window as Palco draws it.
+func (m *model) gridSize() (w, h int) {
+	return min(m.width, maxSide+m.left()), min(m.height, maxSide+areaTop+1)
+}
+
 // press acts on a click on what Palco draws.
 func (m *model) press(x, y int) {
 	if !m.attached || y >= m.height-1 {
 		return
 	}
 	m.opts.recording = "" // any click ends it; a row then starts its own
-	if do := m.chrome(min(m.width, maxSide+m.left()), min(m.height, maxSide+areaTop+1)).hit(x, y); do != nil {
+	if do := m.chrome(m.gridSize()).hit(x, y); do != nil {
 		do()
 	}
 }

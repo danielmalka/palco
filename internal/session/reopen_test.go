@@ -31,7 +31,7 @@ func TestReopenFromHistory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	data := line("talked", claude, `,"thread":"`+thread+`"`, 4) + line("silent", claude, "", 3) +
+	data := line("twin", claude, `,"thread":"`+thread+`"`, 5) + line("talked", claude, `,"thread":"`+thread+`"`, 4) + line("silent", claude, "", 3) +
 		line("edited", claude+" -x", "", 2) + line("gone", claude, "", 1) + strings.Replace(line("moved", claude, "", 1), strconv.Quote(dir), `"/nowhere/at/all"`, 1)
 	if err := os.WriteFile(file, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
@@ -89,6 +89,8 @@ func TestReopenFromHistory(t *testing.T) {
 	offered("talked=busy silent=new edited=lost")
 	refused(opened.ID, protocol.ReopenNew, "ainda está aberta")
 	refused("talked", protocol.ReopenResume, "já está aberta")
+	// The same conversation in another entry of the history.
+	refused("twin", protocol.ReopenResume, "já está aberta")
 
 	c.send(ask("talked", protocol.ReopenNew))
 	c.skipTo(protocol.TypeOpened)
@@ -99,4 +101,43 @@ func TestReopenFromHistory(t *testing.T) {
 	if data := readFile(t, file); strings.Contains(data, `"resumed":true`) || strings.Contains(data, `"result":"interrompida"`) {
 		t.Errorf("history:\n%s", data)
 	}
+}
+
+// The ok to a folder holds for what was shown: changed since, it is asked again.
+// Without a question before, it opens nothing.
+func TestConfirmedFolderChanged(t *testing.T) {
+	home := newHome(t)
+	base := t.TempDir()
+	linked := filepath.Join(base, "linked")
+	for _, d := range []string{"a", "b"} {
+		mustMkdir(t, filepath.Join(base, d))
+	}
+	point := func(to string) {
+		_ = os.Remove(linked)
+		if err := os.Symlink(filepath.Join(base, to), linked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	point("a")
+	file := filepath.Join(home, ".palco", "history.jsonl")
+	mustMkdir(t, filepath.Dir(file))
+	line := `{"id":"old","cli":"cat","project":"p","title":"t","started":1,"result":"ok","dir":` + strconv.Quote(linked) + `,"run":"cat"}` + "\n"
+	if err := os.WriteFile(file, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spawn(t)
+	waitSocket(t, home)
+	c := connect(t)
+	asked := func(confirmed bool, to string) {
+		t.Helper()
+		c.send(protocol.Msg{Type: protocol.TypeResume, ID: "old", Reopen: protocol.ReopenNew, Cols: 80, Rows: 24, Confirmed: confirmed})
+		if m := c.skipTo(protocol.TypeError); m.Code != protocol.ConfirmFolder || !strings.HasSuffix(m.Text, filepath.Join(base, to)) {
+			t.Fatalf("%+v", m)
+		}
+	}
+	asked(true, "a")
+	point("b")
+	asked(true, "b")
+	c.send(protocol.Msg{Type: protocol.TypeResume, ID: "old", Reopen: protocol.ReopenNew, Cols: 80, Rows: 24, Confirmed: true, Env: os.Environ()})
+	c.skipTo(protocol.TypeOpened)
 }

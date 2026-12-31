@@ -59,7 +59,7 @@ func (m *model) found(msg protocol.Msg) {
 		m.hist.fail = "Não consegui ler o histórico em ~/.palco."
 	}
 	m.hist.sel = max(0, min(m.hist.sel, len(msg.History)-1))
-	m.historyScroll(0)
+	m.historyStep(0)
 }
 
 // addQuery adds to the search what was typed or pasted.
@@ -89,6 +89,12 @@ func (m *model) historyKey(k tea.Key) {
 	case k.Code == tea.KeyDown:
 		m.historyStep(1)
 	case !h.searching && k.Code == tea.KeyEnter:
+		// The wheel may have taken the chosen one away: it is shown first.
+		if !m.chosenInView() {
+			m.historyStep(0)
+			m.closed = true
+			return
+		}
 		m.askReopen(h.sel)
 	case !h.searching:
 		if m.pressed(k, "busca") {
@@ -119,11 +125,21 @@ func (m *model) historyStep(d int) {
 	h.sel = max(0, min(h.sel+d, len(h.entries)-1))
 	_, at := m.historyLines(nil, 0, 0)
 	room := m.historyRoom()
-	h.scroll = max(min(h.scroll, at-1), at-room+2)
-	if h.sel == 0 && at < room-1 {
+	margin := 0
+	if room >= 3 {
+		margin = 1
+	}
+	h.scroll = max(min(h.scroll, at-margin), at-room+1+margin)
+	if h.sel == 0 && at < room-margin {
 		h.scroll = 0 // with its day, and the warning above it
 	}
 	m.historyScroll(0) // within the list
+}
+
+// chosenInView reports that the chosen entry is on the screen.
+func (m *model) chosenInView() bool {
+	_, at := m.historyLines(nil, 0, 0)
+	return at >= m.hist.scroll && at < m.hist.scroll+m.historyRoom()
 }
 
 var weekdays = [...]string{"DOMINGO", "SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO"}
@@ -267,7 +283,14 @@ func (m *model) askReopen(i int) {
 func (m *model) reopenOptions() []button {
 	c := m.confirm
 	choose := func(how string, sure bool) func() {
-		return func() { m.sendReopen(&confirm{again: c.again, how: how}, sure) }
+		return func() {
+			// Nothing opens from a dialog that is not whole on the screen.
+			if d := m.reopenLayout(m.gridSize()); !d.whole {
+				m.notice = "aumente a janela para confirmar"
+				return
+			}
+			m.sendReopen(&confirm{again: c.again, how: how}, sure)
+		}
 	}
 	if c.why != "" {
 		return []button{{"Abrir nessa pasta", choose(c.how, true)}, {"Cancelar", func() {}}}
@@ -300,34 +323,80 @@ func (m *model) doubtReopen(why string) {
 	}
 	c.why = why
 	m.confirm = c
+	// The second click of the double one that asked is not an ok to the folder.
+	m.pauseClicks(doubleClick)
 	m.quietUntil = now().Add(quiet) // a key on its way was not an answer to it
 }
 
-func (m *model) drawReopen(g *grid, width int) {
+// dialog is the question of the history as it fits in the window.
+type dialog struct {
+	title string
+	lines []string
+	warn  int // how many of the last lines are the warning
+	w, h  int
+	// whole is that the buttons are on the screen and, to confirm a folder, so
+	// is all that was said of it.
+	whole bool
+}
+
+// reopenLayout fits the dialog in a window of gw by gh: what says less goes
+// first, so that the buttons stay.
+func (m *model) reopenLayout(gw, gh int) dialog {
 	c := m.confirm
 	e := *c.again
-	title, warn := "Reabrir sessão", ""
+	d := dialog{title: "Reabrir sessão", w: min(58, gw)}
+	inner := max(1, d.w-6)
+	warn := ""
 	switch {
 	case c.why != "":
-		title, warn = "Confirmar a pasta", c.why
+		d.title, warn = "Confirmar a pasta", c.why
 	case e.Reopen == protocol.ReopenBusy:
 		warn = "a conversa já está aberta em outra sessão: abre uma nova"
 	case e.Reopen == protocol.ReopenNew:
 		warn = msgFresh
 	}
-	var lines []string
+	d.lines = []string{provider.Symbol(kindOf(e.CLI)) + " " + e.Project + " · " + e.CLI}
+	if e.Run != "" {
+		d.lines = append(d.lines, "programa: "+e.Run)
+	}
+	if c.why == "" { // the warning of a folder says which
+		if e.Dir != "" {
+			d.lines = append(d.lines, "pasta: "+cutStart(e.Dir, inner-7))
+		}
+		d.lines = append(d.lines, e.Title)
+	}
+	// Two borders, a blank, the buttons and the hint.
+	const around = 5
+	var said []string
 	if warn != "" {
-		lines = strings.Split(ansi.Hardwrap("▲ "+warn, width-6, true), "\n")
+		said = strings.Split(ansi.Hardwrap("▲ "+warn, inner, true), "\n")
 	}
-	h := 8 + len(lines)
-	x, y := g.overlay(width, h, 12, title, bold(colAmber))
-	kind := kindOf(e.CLI)
-	g.text(x+3, y+2, provider.Symbol(kind)+" "+e.Project+" · "+e.CLI, bold(colText), width-6)
-	g.text(x+3, y+3, e.Title, fg(colDim), width-6)
-	for i, l := range lines {
-		g.text(x+3, y+4+i, l, bold(colAmber), width-6)
+	d.lines = d.lines[:max(0, min(len(d.lines), gh-around-len(said)))]
+	room := max(0, gh-around)
+	options := m.options()
+	need := 4 // the margins of the box
+	for i, b := range options {
+		need += ansi.StringWidth(b.label) + 2 + 2*min(i, 1)
 	}
-	at, row := x+3, y+h-3
+	d.whole = gh >= around && need <= d.w && (c.why == "" || len(said) <= room)
+	d.warn = min(len(said), room)
+	d.lines = append(d.lines, said[:d.warn]...)
+	d.h = len(d.lines) + around
+	return d
+}
+
+func (m *model) drawReopen(g *grid) {
+	c := m.confirm
+	d := m.reopenLayout(g.buf.Width(), g.buf.Height())
+	x, y := g.overlay(d.w, d.h, 12, d.title, bold(colAmber))
+	for i, l := range d.lines {
+		st := fg(colText)
+		if i >= len(d.lines)-d.warn {
+			st = bold(colAmber)
+		}
+		g.text(x+3, y+1+i, l, st, d.w-6)
+	}
+	at, row := x+3, y+max(0, min(d.h, g.buf.Height())-3)
 	for i, b := range m.options() {
 		st := uv.Style{Fg: colText, Bg: colSide, Attrs: uv.AttrBold}
 		if i == c.focus {
@@ -340,5 +409,5 @@ func (m *model) drawReopen(g *grid, width int) {
 			}
 		}) + 2
 	}
-	g.text(x+3, row+1, "Esc fecha sem abrir", fg(colDim), width-6)
+	g.text(x+3, row+1, "Esc fecha sem abrir", fg(colDim), d.w-6)
 }

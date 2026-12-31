@@ -278,8 +278,10 @@ type HistoryEntry struct {
 	Result  string `json:"result,omitempty"`
 	// Resumable, in Past, is that the conversation comes back.
 	Resumable bool `json:"resumable,omitempty"`
-	// Dir, in Past, is the folder it opens in.
+	// Dir, in Past and History, is the folder it opens in.
 	Dir string `json:"dir,omitempty"`
+	// Run, in History, is the program or alias it opens; Dir goes there too.
+	Run string `json:"run,omitempty"`
 	// Reopen, in History, is what can be done with it.
 	Reopen string `json:"reopen,omitempty"`
 }

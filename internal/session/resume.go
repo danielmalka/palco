@@ -85,6 +85,52 @@ func trusted(e history.Entry) bool {
 	return err == nil && real == cmp.Or(e.Real, e.Dir) && platform.Owned(e.Dir)
 }
 
+// seenFolder is what a confirmation of a folder was asked about.
+type seenFolder struct {
+	real string
+	info os.FileInfo
+}
+
+// confirmed records the folder of the entry of id as it is now and reports
+// whether it is the one the owner was shown when asked.
+func (srv *server) confirmed(id, real string, info os.FileInfo) bool {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	was, ok := srv.warned[id]
+	if srv.warned == nil {
+		srv.warned = map[string]seenFolder{}
+	}
+	srv.warned[id] = seenFolder{real, info}
+	return ok && was.real == real && os.SameFile(was.info, info)
+}
+
+// hold keeps the conversation of e from being opened twice, until the release it
+// returns: by then the session that has it is listed.
+func (srv *server) holdThread(e history.Entry) (release func(), err error) {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	key := "thread " + e.Thread // no id has a space
+	if srv.resuming[key] || srv.talking(e.Thread) {
+		return nil, errors.New("essa conversa já está aberta em outra sessão")
+	}
+	srv.resuming[key] = true
+	return func() {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		delete(srv.resuming, key)
+	}, nil
+}
+
+// talking reports that a live session has the conversation. The caller holds mu.
+func (srv *server) talking(thread string) bool {
+	for _, s := range srv.sessions {
+		if s.thread == thread || s.again == thread {
+			return true
+		}
+	}
+	return false
+}
+
 // prior is the session of the history an open brings back.
 type prior struct {
 	history.Entry
@@ -182,27 +228,37 @@ func (srv *server) reopenable(e history.Entry) string {
 	case !resumable(e):
 		return protocol.ReopenNew
 	}
-	for _, s := range srv.sessions {
-		if s.thread == e.Thread || s.again == e.Thread {
-			return protocol.ReopenBusy
-		}
+	if srv.talking(e.Thread) {
+		return protocol.ReopenBusy
 	}
 	return protocol.ReopenResume
 }
 
 func (srv *server) reopen(c *client, m protocol.Msg, p prior, cancel <-chan struct{}) error {
 	e := p.Entry
-	if info, err := os.Stat(e.Dir); err != nil || !info.IsDir() {
+	info, err := os.Stat(e.Dir)
+	if err != nil || !info.IsDir() {
 		return fmt.Errorf("a pasta não existe mais: %s", plain(clip(e.Dir, maxText)))
 	}
-	if !m.Confirmed && !trusted(e) {
+	if !trusted(e) {
 		folder := plain(clip(e.Dir, maxText))
-		if real, err := filepath.EvalSymlinks(e.Dir); err == nil && real != e.Dir {
+		real, err := filepath.EvalSymlinks(e.Dir)
+		if err == nil && real != e.Dir {
 			folder += " → " + plain(clip(real, maxText))
 		}
-		c.push(protocol.Msg{Type: protocol.TypeError, ID: m.ID, Code: protocol.ConfirmFolder,
-			Text: "a pasta não é sua ou mudou desde a sessão: " + folder})
-		return nil
+		// The ok is for what was shown: changed since, it is asked again.
+		if same := srv.confirmed(m.ID, real, info); !m.Confirmed || !same {
+			c.push(protocol.Msg{Type: protocol.TypeError, ID: m.ID, Code: protocol.ConfirmFolder,
+				Text: "a pasta não é sua ou mudou desde a sessão: " + folder})
+			return nil
+		}
+	}
+	if p.talk && resumable(e) {
+		release, err := srv.holdThread(e)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 	return srv.open(c, protocol.Msg{ID: m.ID, Argv: commandOf(e), Dir: e.Dir, Env: m.Env,
 		Cols: m.Cols, Rows: m.Rows, Fg: m.Fg, Bg: m.Bg}, cancel, &p)

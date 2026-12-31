@@ -128,7 +128,7 @@ func (g *grid) overlay(w, h, top int, title string, border uv.Style) (x, y int) 
 func (m *model) drawConfirm(g *grid) {
 	const width = 58
 	if m.confirm.again != nil {
-		m.drawReopen(g, width)
+		m.drawReopen(g)
 		return
 	}
 	if m.target() == nil {

@@ -55,8 +55,7 @@ func (m *model) resume(r reconnected) tea.Cmd {
 	}
 	// What the process before said of the history may not hold for this one.
 	if m.screen == screenHistory {
-		m.hist.entries = nil
-		m.search()
+		m.hist.entries = nil // asked again below
 	}
 	m.watched = ""
 	if gone {

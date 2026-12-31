@@ -52,6 +52,7 @@ type server struct {
 	gen      int64                    // when this process started, in milliseconds
 	past     []history.Entry          // open before the last stop, not opened again
 	resuming map[string]bool          // of past, being opened
+	warned   map[string]seenFolder    // the folder asked to be confirmed, by entry
 	held     map[string]history.Entry // ends not written yet, see hold
 	alerts   alerts                   // see notify.go
 
